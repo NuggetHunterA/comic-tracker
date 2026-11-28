@@ -87,6 +87,10 @@ export async function fakeSupabase(page: Page, tables: Record<string, unknown[]>
       const want = new Set(ids.split(",").map(Number));
       rows = rows.filter((r) => want.has((r as { id: number }).id));
     }
+    // A single row by id: ?id=eq.101, answered as one object when the app asks for one.
+    const oneId = url.searchParams.get("id")?.match(/^eq\.(\d+)$/)?.[1];
+    if (oneId !== undefined) rows = rows.filter((r) => (r as { id: number }).id === Number(oneId));
+    if (req.headers()["accept"]?.includes("pgrst.object")) return json(route, rows[0] ?? null);
     // The catalog asks for issues with their series joined in.
     if (table === "issues" && url.searchParams.get("select")?.includes("series!inner")) {
       rows = ISSUES.map((i) => ({ ...i, series: SERIES.find((x) => x.id === i.series_id) }));

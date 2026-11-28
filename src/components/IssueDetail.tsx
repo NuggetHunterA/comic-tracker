@@ -19,7 +19,7 @@ import { useWebtoonHref } from "../lib/webtoonLink";
 import { defaultFormatOf, isSub, subFormatOf } from "../lib/publisher";
 import { EVENT_COLORS, defaultShort, eventHex } from "../lib/events";
 import { openEvent, openRun } from "../lib/nav";
-import { writerDue } from "../../supabase/functions/_shared/writer";
+import { creditsDue, writerDue, type CreditsState } from "../../supabase/functions/_shared/writer";
 
 
 type Props = { issueId: number; onClose?: () => void };
@@ -182,7 +182,7 @@ function IssueDetailBody({ issueId, onClose }: Props) {
             {issue.store_date && (
               <div className="kv"><span>ERSCHEINT</span><span>{dateLabel(issue.store_date, today)}</span></div>
             )}
-            <WriterLine issueId={issueId} />
+            <CreditLines issueId={issueId} />
             {sub && subDate && (!ui || (ui.format === sub && ui.status !== "read")) && (
               <div className="kv"><span>{sub === "infinite" ? "INFINITE" : "WEBTOON"}</span>{subDate <= today ? <span>Verfügbar</span> : <span><span className="stk">AB {shortDate(subDate)}</span></span>}</div>
             )}
@@ -290,28 +290,43 @@ function PlanLine({ issueId, plan, today }: { issueId: number; plan: { date: str
   return null;
 }
 
-// Writers already looked up, so reopening a detail does not ask again.
-const writers = new Map<number, string | null>();
+interface Credits { writer: string | null; artist: string | null }
 
-/** The issue's writer, one name only; asks Metron when it is due (first open, release day, then weekly). */
-function WriterLine({ issueId }: { issueId: number }) {
-  const [writer, setWriter] = useState(() => writers.get(issueId) ?? null);
+// Credits already looked up, so reopening a detail does not ask again.
+const credits = new Map<number, Credits>();
+
+/**
+ * The issue's writer and main artist, one name each; asks Metron when either is due
+ * (first open, release day, then weekly). Each line only shows once its name is known.
+ */
+function CreditLines({ issueId }: { issueId: number }) {
+  const [c, setC] = useState<Credits | null>(() => credits.get(issueId) ?? null);
   useEffect(() => {
-    if (writers.has(issueId)) return;
+    if (credits.has(issueId)) return;
     let stale = false;
     (async () => {
-      const { data } = await supabase.from("issues").select("writer, writer_synced_at, store_date").eq("id", issueId).maybeSingle();
-      let name: string | null = data?.writer ?? null;
-      if (data && writerDue(data)) name = (await metron<{ writer: string | null }>({ action: "issue-writer", issue_id: issueId })).writer;
-      writers.set(issueId, name);
-      if (!stale) setWriter(name);
+      // "*" keeps the writer working while the artist columns are not in the database yet.
+      const { data } = await supabase.from("issues").select("*").eq("id", issueId).maybeSingle<CreditsState>();
+      let found: Credits = { writer: data?.writer ?? null, artist: data?.artist ?? null };
+      const hasArtist = !!data && "artist_synced_at" in data;
+      if (data && (hasArtist ? creditsDue(data) : writerDue(data))) {
+        const fresh = await metron<Partial<Credits>>({ action: "issue-writer", issue_id: issueId });
+        found = { writer: fresh.writer ?? found.writer, artist: fresh.artist ?? found.artist };
+      }
+      credits.set(issueId, found);
+      if (!stale) setC(found);
     })().catch(() => {
-      // No writer shown is fine; the cron fills it in later.
+      // No credits shown is fine; the cron fills them in later.
     });
     return () => { stale = true; };
   }, [issueId]);
-  if (!writer) return null;
-  return <div className="kv"><span>AUTOR</span><span>{writer}</span></div>;
+  if (!c) return null;
+  return (
+    <>
+      {c.writer && <div className="kv"><span>AUTOR</span><span>{c.writer}</span></div>}
+      {c.artist && <div className="kv"><span>ZEICHNER</span><span>{c.artist}</span></div>}
+    </>
+  );
 }
 
 function EventLine({ issueId }: { issueId: number }) {

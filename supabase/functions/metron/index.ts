@@ -2,9 +2,10 @@
 // POST {action: "cron"} with x-cron-secret: scheduled sync of followed series and the catalog.
 // The cron run also keeps the Archivkiste filled (fillArchive).
 // POST {action: "search-series", q}, {action: "sync-series", series_id} or {action: "issue-writer", issue_id} with a user JWT.
+// issue-writer answers {writer, artist}: both come from the same issue credits.
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { CLASSICS, SEASONS, SEASON_TERMS, type Classic } from "../_shared/classics.ts";
-import { writerDue } from "../_shared/writer.ts";
+import { creditsDue } from "../_shared/writer.ts";
 
 const METRON = "https://metron.cloud/api";
 const MIN_GAP_MS = 3200; // Metron allows 20 requests per minute.
@@ -167,46 +168,64 @@ async function syncFollowedSeries(log: string[]) {
 }
 
 // The first credited writer; script, story or plot only when nobody is credited as writer.
-function firstWriter(credits: any[] | undefined): string | null {
-  for (const role of ["Writer", "Script", "Story", "Plot"]) {
+const WRITER_ROLES = ["Writer", "Script", "Story", "Plot"];
+// The main artist: the first credited artist, else penciller, illustrator, breakdowns or layouts.
+// Inkers, colorists and cover artists never count.
+const ARTIST_ROLES = ["Artist", "Penciller", "Illustrator", "Breakdowns", "Layouts"];
+
+function firstCredit(credits: any[] | undefined, roles: string[]): string | null {
+  for (const role of roles) {
     const c = (credits ?? []).find((c) => (c.role ?? []).some((r: any) => r.name === role));
     if (c?.creator) return c.creator;
   }
   return null;
 }
 
-async function syncWriter(issueId: number): Promise<string | null> {
+interface Credits { writer: string | null; artist: string | null }
+
+async function syncCredits(issueId: number): Promise<Credits> {
   const it = await metron(`issue/${issueId}/`);
-  const writer = firstWriter(it.credits);
-  const { error } = await db.from("issues").update({ writer, writer_synced_at: new Date().toISOString() }).eq("id", issueId);
+  const writer = firstCredit(it.credits, WRITER_ROLES);
+  const artist = firstCredit(it.credits, ARTIST_ROLES);
+  const at = new Date().toISOString();
+  // A name once found stays, even if a later answer comes back without it.
+  const row: Record<string, string> = { writer_synced_at: at, artist_synced_at: at };
+  if (writer) row.writer = writer;
+  if (artist) row.artist = artist;
+  const { data, error } = await db.from("issues").update(row).eq("id", issueId).select("writer, artist").maybeSingle();
   if (error) throw error;
-  return writer;
+  return { writer: data?.writer ?? writer, artist: data?.artist ?? artist };
 }
 
-// A few pile issues per run, so most details already know their writer. Metron often credits the
-// writer only around release, so empty answers are asked again on release day and weekly after.
-async function syncPileWriters(log: string[]) {
+// A few pile issues per run, so most details already know their writer and artist. Metron often
+// credits only around release, so empty answers are asked again on release day and weekly after.
+async function syncPileCredits(log: string[]) {
   const { data: open } = await db.from("user_issues").select("issue_id").eq("status", "pile");
   const ids = [...new Set((open ?? []).map((u) => u.issue_id))];
   if (!ids.length) return;
-  const due: { id: number; writer_synced_at: string | null; store_date: string | null }[] = [];
+  type Row = { id: number; writer: string | null; writer_synced_at: string | null; artist: string | null; artist_synced_at: string | null; store_date: string | null };
+  const due: Row[] = [];
   for (let i = 0; i < ids.length; i += 150) {
-    const { data, error } = await db.from("issues").select("id, writer, writer_synced_at, store_date")
-      .in("id", ids.slice(i, i + 150)).is("writer", null);
+    const { data, error } = await db.from("issues").select("id, writer, writer_synced_at, artist, artist_synced_at, store_date")
+      .in("id", ids.slice(i, i + 150)).or("writer.is.null,artist.is.null");
     if (error) throw error;
-    due.push(...(data ?? []).filter((r) => writerDue(r)));
+    due.push(...((data ?? []) as Row[]).filter((r) => creditsDue(r)));
   }
   // Never asked first, then the issues closest to today.
   const today = Date.now();
   const distance = (d: string | null) => (d ? Math.abs(Date.parse(d) - today) : Infinity);
-  due.sort((a, b) => Number(!!a.writer_synced_at) - Number(!!b.writer_synced_at) || distance(a.store_date) - distance(b.store_date));
+  const asked = (r: Row) => Number(!!r.writer_synced_at) + Number(!!r.artist_synced_at);
+  due.sort((a, b) => asked(a) - asked(b) || distance(a.store_date) - distance(b.store_date));
   let n = 0;
-  let found = 0;
+  let writers = 0;
+  let artists = 0;
   for (const r of due.slice(0, WRITERS_PER_RUN)) {
-    if (await syncWriter(r.id)) found++;
+    const c = await syncCredits(r.id);
+    if (c.writer) writers++;
+    if (c.artist) artists++;
     n++;
   }
-  if (n) log.push(`writers: ${found} of ${n}`);
+  if (n) log.push(`credits: ${writers} writers, ${artists} artists of ${n}`);
 }
 
 async function cron(): Promise<string> {
@@ -219,7 +238,7 @@ async function cron(): Promise<string> {
     await db.rpc("materialize_followed");
     await syncCatalog(log);
     await db.rpc("materialize_followed");
-    await syncPileWriters(log);
+    await syncPileCredits(log);
     await fillArchive(log);
   } catch (e) {
     if (e instanceof OutOfTime) log.push("budget used, continuing next run");
@@ -593,7 +612,7 @@ Deno.serve(async (req) => {
     deadline = Date.now() + RUN_BUDGET_MS;
 
     if (body.action === "search-series") return json({ results: await searchSeries(String(body.q ?? "")) });
-    if (body.action === "issue-writer") return json({ writer: await syncWriter(Number(body.issue_id)) });
+    if (body.action === "issue-writer") return json(await syncCredits(Number(body.issue_id)));
     if (body.action === "sync-series") return json({ issues: await syncSeries(Number(body.series_id)) });
     return json({ error: "unknown action" }, 400);
   } catch (e) {

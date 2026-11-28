@@ -6,6 +6,7 @@ import { shortDate } from "../lib/dates";
 import { readableFrom } from "../lib/plan";
 import { issueTitle, seriesLong } from "../lib/labels";
 import type { Issue, Series, UserIssue } from "../lib/types";
+import { MarkIcon } from "./MarkIcon";
 import { Cover } from "./Cover";
 import { ErrorNote } from "./ErrorNote";
 import { report } from "../lib/errors";
@@ -216,10 +217,12 @@ export function AllIssues({ seriesId, onSelect, sel, head, title = true }: {
               const unlock = expected && isSub(ui?.format) ? from : null;
               return (
                 <button key={i.id} id={`run-${i.id}`} type="button" className={`cell ${st} ${mark === i.id ? "sel" : ""}`}
-                  aria-label={`${issueTitle(i, s)}, ${st === "read" ? "gelesen" : st === "pile" ? "auf dem Stapel" : ui?.status === "wishlist" ? "auf der Wunschliste" : "fehlt"}`}
+                  aria-label={`${issueTitle(i, s)}, ${st === "read" ? (ui?.mark === "fav" ? "gelesen, Favorit" : ui?.mark === "flop" ? "gelesen, Flop" : "gelesen") : st === "pile" ? "auf dem Stapel" : ui?.status === "wishlist" ? "auf der Wunschliste" : "fehlt"}`}
                   onClick={() => { setMark(i.id); onSelect(i.id); }}>
                   <Cover issue={visible ? i : { ...i, cover_url: null }} readable={!expected} publisherMark={false} tape={st === "pile" && !expected} />
-                  {st === "read" && <span className="stamp">GELESEN{ui?.rating ? <b>{ui.rating}</b> : null}</span>}
+                  {st === "read" && (
+                    <span className={`stamp ${ui?.mark ?? ""}`}>GELESEN{ui?.mark === "fav" ? <MarkIcon mark="fav" filled size={11} /> : ui?.mark === "flop" ? <b>FLOP</b> : null}</span>
+                  )}
                   {unlock && <span className="stk date">AB {shortDate(unlock)}</span>}
                   {ui?.status === "wishlist" && <span className="wish">WUNSCH</span>}
                 </button>

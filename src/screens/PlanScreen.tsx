@@ -41,9 +41,9 @@ export function PlanScreen({ selected, onSelect }: { selected: number | null; on
     const pileCount = items.filter((i) => i.ui.status === "pile" && i.readable).length;
     const readTonight = items.filter((i) => i.ui.status === "read" && i.ui.read_on === today);
     const readToday = readTonight.length;
-    const grades = readTonight.flatMap((i) => (i.ui.rating === null ? [] : [i.ui.rating]));
+    const favs = readTonight.filter((i) => i.ui.mark === "fav").length;
     const streak = readToday
-      ? readingStats(items.filter((i) => i.ui.status === "read").map((i) => ({ issueId: i.issue.id, seriesId: i.issue.series_id, readOn: i.ui.read_on, rating: i.ui.rating })), today).streak
+      ? readingStats(items.filter((i) => i.ui.status === "read").map((i) => ({ issueId: i.issue.id, seriesId: i.issue.series_id, readOn: i.ui.read_on, mark: i.ui.mark ?? null })), today).streak
       : 0;
     // Events read to the end tonight keep their seal on the wall until midnight.
     const sealed = events.filter((v) => eventDone(v) && doneOn(v, (id) => data.userIssues.get(id)?.read_on) === today);
@@ -71,14 +71,14 @@ export function PlanScreen({ selected, onSelect }: { selected: number | null; on
     const rest = tonight.map(({ issue }) => restOf(archive, issue.id)).find(Boolean) ?? null;
     const fromArchive = archiveKinds(archive);
     const archiveIds = new Set(items.filter((i) => i.ui.archive).map((i) => i.issue.id));
-    return { tonight, next: week, soon, pileCount, readToday, grades, streak, sealed, waiting, paused, blind, box, free, season, rest, fromArchive, archiveIds };
+    return { tonight, next: week, soon, pileCount, readToday, favs, streak, sealed, waiting, paused, blind, box, free, season, rest, fromArchive, archiveIds };
   }, [data, plan, stalled, today, items, events]);
 
   const wall = useRef<HTMLElement>(null);
   useSlideOver(wall);
 
   if (!view) return null;
-  const { tonight, next, soon, pileCount, readToday, grades, streak, sealed, waiting, paused, blind, box, free, season, rest, fromArchive, archiveIds } = view;
+  const { tonight, next, soon, pileCount, readToday, favs, streak, sealed, waiting, paused, blind, box, free, season, rest, fromArchive, archiveIds } = view;
   const marks = tonight.map(({ issue }) => eventOf.get(issue.id));
   const banded = marks.some(Boolean);
 
@@ -136,7 +136,7 @@ export function PlanScreen({ selected, onSelect }: { selected: number | null; on
           <BlindEnvelope envelope={blind} />
         </>
       ) : readToday > 0 ? (
-        <Feierabend today={today} count={readToday} grades={grades} streak={streak}
+        <Feierabend today={today} count={readToday} favs={favs} streak={streak}
           next={next[0]?.list[0] ? { label: issueTitle(next[0].list[0].issue, next[0].list[0].series), onClick: () => onSelect(next[0].list[0].issue.id) } : null} />
       ) : (
         <div className="empty">

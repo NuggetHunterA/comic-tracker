@@ -23,7 +23,7 @@ export function useRun() {
         last.current = null;
         return true;
       } catch (e) {
-        setError(isNetworkError(e) ? "Geht nur mit Netz. „Gelesen“ und Bewertungen merkt sich die App auch ohne." : report(e));
+        setError(isNetworkError(e) ? "Geht nur mit Netz. „Gelesen“ und Favoriten merkt sich die App auch ohne." : report(e));
         return false;
       } finally {
         setBusy(false);

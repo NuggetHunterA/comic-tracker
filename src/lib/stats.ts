@@ -1,19 +1,20 @@
 // Reading statistics from the read issues: pure, so the tests can feed them by hand.
 import { addDays, weekStart } from "./dates";
 
+import type { Mark } from "./types";
+
 export interface ReadIssue {
   issueId: number;
   seriesId: number;
   /** Null when read before the app knew about it. */
   readOn: string | null;
-  rating: number | null;
+  mark: Mark | null;
 }
 
-export interface SeriesScore {
+export interface SeriesFavs {
   seriesId: number;
-  avg: number;
-  rated: number;
-  /** The series' best issue, for the cover. */
+  favs: number;
+  /** The series' newest favourite, for the cover. */
   best: number;
 }
 
@@ -27,20 +28,21 @@ export interface Stats {
   year: number;
   /** Evenings in a row with at least one issue, up to today (or yesterday, tonight still open). */
   streak: number;
-  avg: number | null;
-  rated: number;
-  /** Dated reads without a grade: the ones still worth rating. */
-  unrated: number;
-  topIssues: ReadIssue[];
-  topSeries: SeriesScore[];
-  /** Index 0 is grade 1. */
-  grades: number[];
+  /** Favourites, the newest read first (undated ones last). */
+  favs: ReadIssue[];
+  /** Flops, the same order. */
+  flops: ReadIssue[];
+  /** Series with the most favourites. */
+  topSeries: SeriesFavs[];
 }
 
 export const WEEKS = 12;
 export const TOP = 5;
-/** A series needs this many graded issues before it can rank; one 10 is not a series. */
-export const MIN_RATED = 2;
+/** A series needs this many favourites before it ranks; one favourite is not a series. */
+export const MIN_FAVS = 2;
+
+/** Newest read first; undated reads last, then the newer issue id. */
+const newest = (a: ReadIssue, b: ReadIssue) => (b.readOn ?? "").localeCompare(a.readOn ?? "") || b.issueId - a.issueId;
 
 export function readingStats(reads: ReadIssue[], today: string): Stats {
   const monday = weekStart(today);
@@ -70,22 +72,15 @@ export function readingStats(reads: ReadIssue[], today: string): Stats {
     day = addDays(day, -1);
   }
 
-  const rated = reads.filter((r): r is ReadIssue & { rating: number } => r.rating !== null);
-  const grades = Array.from({ length: 10 }, (_, k) => rated.filter((r) => r.rating === k + 1).length);
-  const avg = rated.length ? rated.reduce((n, r) => n + r.rating, 0) / rated.length : null;
+  const favs = reads.filter((r) => r.mark === "fav").sort(newest);
+  const flops = reads.filter((r) => r.mark === "flop").sort(newest);
 
-  // Best first; among equal grades the most recent read.
-  const byGrade = [...rated].sort((a, b) => b.rating - a.rating || (b.readOn ?? "").localeCompare(a.readOn ?? "") || b.issueId - a.issueId);
-
-  const bySeries = new Map<number, (ReadIssue & { rating: number })[]>();
-  for (const r of byGrade) {
-    if (!bySeries.has(r.seriesId)) bySeries.set(r.seriesId, []);
-    bySeries.get(r.seriesId)!.push(r);
-  }
+  const bySeries = new Map<number, ReadIssue[]>();
+  for (const r of favs) bySeries.set(r.seriesId, [...(bySeries.get(r.seriesId) ?? []), r]);
   const topSeries = [...bySeries.entries()]
-    .filter(([, list]) => list.length >= MIN_RATED)
-    .map(([seriesId, list]) => ({ seriesId, avg: list.reduce((n, r) => n + r.rating, 0) / list.length, rated: list.length, best: list[0].issueId }))
-    .sort((a, b) => b.avg - a.avg || b.rated - a.rated || a.seriesId - b.seriesId)
+    .filter(([, list]) => list.length >= MIN_FAVS)
+    .map(([seriesId, list]) => ({ seriesId, favs: list.length, best: list[0].issueId }))
+    .sort((a, b) => b.favs - a.favs || a.seriesId - b.seriesId)
     .slice(0, TOP);
 
   return {
@@ -96,16 +91,8 @@ export function readingStats(reads: ReadIssue[], today: string): Stats {
     month: dated.filter((r) => r.readOn.slice(0, 7) === today.slice(0, 7)).length,
     year: dated.filter((r) => r.readOn.slice(0, 4) === today.slice(0, 4)).length,
     streak,
-    avg,
-    rated: rated.length,
-    unrated: dated.filter((r) => r.rating === null).length,
-    topIssues: byGrade.slice(0, TOP),
+    favs,
+    flops,
     topSeries,
-    grades,
   };
-}
-
-/** "8,4": one decimal, German comma. */
-export function gradeLabel(n: number): string {
-  return n.toFixed(1).replace(".", ",");
 }

@@ -5,7 +5,7 @@ import { day, fakeSupabase, ISSUES, pile } from "./fake-supabase";
 // seal, then FEIERABEND is stamped on the empty wall with the evening's tally.
 
 const bought = (id: number) => ({ ...pile(id), bought_on: day(-3) });
-const read = (id: number, on: string) => ({ ...pile(id), status: "read", read_on: on, rating: 8 });
+const read = (id: number, on: string) => ({ ...pile(id), status: "read", read_on: on, mark: null });
 
 test("last issue of tonight and of an event: seal, then Feierabend stamp", async ({ page }) => {
   const problems: string[] = [];

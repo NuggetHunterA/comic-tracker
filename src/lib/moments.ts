@@ -3,12 +3,10 @@
 // that the Feierabend stamp waits for, and what this device remembers between
 // visits (which events carry a seal, what the Bilanz showed last time).
 
-import { gradeLabel } from "./stats";
-
-/** "3 HEFTE · Ø 8,3 · 5. ABEND IN FOLGE": the grade only with grades, the streak from the second evening. */
-export function receipt(count: number, grades: number[], streak: number): string {
+/** "3 HEFTE · 1 FAVORIT · 5. ABEND IN FOLGE": favourites only when there are some, the streak from the second evening. */
+export function receipt(count: number, favs: number, streak: number): string {
   const parts = [`${count} ${count === 1 ? "HEFT" : "HEFTE"}`];
-  if (grades.length) parts.push(`Ø ${gradeLabel(grades.reduce((a, b) => a + b, 0) / grades.length)}`);
+  if (favs) parts.push(`${favs} ${favs === 1 ? "FAVORIT" : "FAVORITEN"}`);
   if (streak > 1) parts.push(`${streak}. ABEND IN FOLGE`);
   return parts.join(" · ");
 }

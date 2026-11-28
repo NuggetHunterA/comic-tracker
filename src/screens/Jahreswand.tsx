@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useStore } from "../lib/store";
 import { monthLabel } from "../lib/dates";
-import { gradeLabel } from "../lib/stats";
+import { MarkIcon } from "../components/MarkIcon";
 import { issueTitle, seriesLong, seriesTitle } from "../lib/labels";
 import { verlagOf } from "../lib/publisher";
 import { MONTH_NAMES, readingYears, yearStats, type YearRead } from "../lib/yearStats";
@@ -33,7 +33,7 @@ export function useYear(year: number) {
   return useMemo(() => {
     const reads: YearRead[] = items.filter((i) => i.ui.status === "read" && i.ui.read_on).map((i) => ({
       issueId: i.issue.id, seriesId: i.issue.series_id, number: i.issue.number, sortNumber: i.issue.sort_number,
-      readOn: i.ui.read_on!, rating: i.ui.rating, storeDate: i.issue.store_date, verlag: verlagOf(i.series),
+      readOn: i.ui.read_on!, mark: i.ui.mark ?? null, storeDate: i.issue.store_date, verlag: verlagOf(i.series),
     }));
     const stats = yearStats(reads, year, today, (id) => seriesTitle(data?.series.get(id)));
     const years = readingYears(reads.map((r) => r.readOn), today);
@@ -42,7 +42,7 @@ export function useYear(year: number) {
 }
 
 /**
- * Every issue read in a year, taped up by reading date with the best five large,
+ * Every issue read in a year, taped up by reading date with the favourites large,
  * under a flyer with the year's numbers. On open, the copier prints the flyer
  * line by line, then the covers go up month by month; a tap skips it.
  */
@@ -85,7 +85,6 @@ export function Jahreswand({ year, wide, selected, onIssue, onYear, onBack }: {
   let k = 0;
   const delay = () => `${Math.round(k++ * step) + 1250}ms`;
   const best = stats.bestSeries ? data.series.get(stats.bestSeries.seriesId) : undefined;
-  const bestIssue = stats.bestIssue ? byId.get(stats.bestIssue.issueId) : undefined;
   const dcPct = Math.round((stats.dc / Math.max(1, stats.dc + stats.marvel)) * 100);
 
   const tear = (e: MouseEvent<HTMLButtonElement>, key: string) => {
@@ -137,11 +136,11 @@ export function Jahreswand({ year, wide, selected, onIssue, onYear, onBack }: {
                 {stats.longestRun > 1 && <span className="c">{stats.longestRun} Abende in Folge</span>}
               </div>
               <div className="jw-facts">
-                {best && stats.bestSeries && (
-                  <div className="kv"><span>BESTE SERIE</span><strong>{seriesLong(best)} <span className="d">Ø {gradeLabel(stats.bestSeries.avg)}</span></strong></div>
+                {stats.favs > 0 && (
+                  <div className="kv"><span>FAVORITEN</span><strong>{hefte(stats.favs)} <span className="d">{stats.favs === 1 ? "HÄNGT" : "HÄNGEN"} GROSS</span></strong></div>
                 )}
-                {bestIssue && stats.bestIssue && (
-                  <div className="kv"><span>BESTES HEFT</span><strong>{issueTitle(bestIssue.issue, bestIssue.series)}<span className="g">{stats.bestIssue.rating}</span></strong></div>
+                {best && stats.bestSeries && (
+                  <div className="kv"><span>LIEBLINGSSERIE</span><strong>{seriesLong(best)}<span className="g" aria-label={`${stats.bestSeries.favs} Favoriten`}><MarkIcon mark="fav" filled size={13} />{stats.bestSeries.favs}</span></strong></div>
                 )}
                 {stats.strongestMonth && (
                   <div className="kv"><span>STÄRKSTER MONAT</span><strong>{MONTH_NAMES[stats.strongestMonth.month]} <span className="d">{stats.strongestMonth.count}</span></strong></div>
@@ -197,10 +196,10 @@ export function Jahreswand({ year, wide, selected, onIssue, onYear, onBack }: {
                       return (
                         <button key={r.issueId} type="button" className={`jw-item ${top ? "top" : ""} ${selected === r.issueId ? "on" : ""}`}
                           style={{ "--dl": delay(), "--r": tilt(r.issueId) } as CSSProperties}
-                          aria-label={`${issueTitle(it.issue, it.series)}${r.rating ? `, Note ${r.rating}` : ", ohne Note"}`}
+                          aria-label={`${issueTitle(it.issue, it.series)}${r.mark === "fav" ? ", Favorit" : r.mark === "flop" ? ", Flop" : ""}`}
                           onClick={() => onIssue(r.issueId)}>
                           <Cover issue={it.issue} tape={top || r.issueId % 3 === 0} big={top} eventMark={false}>
-                            {top && <span className="jw-grade">{r.rating}<b>/10</b></span>}
+                            {top && <span className="jw-grade" aria-hidden="true"><MarkIcon mark="fav" filled size={16} /></span>}
                           </Cover>
                         </button>
                       );

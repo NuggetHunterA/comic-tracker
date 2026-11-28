@@ -24,7 +24,7 @@ const ISSUES = [
   ...[3, 4].map((n) => issue(800 + n, 8, n, 110 - n * 10)),
 ];
 const row = (i: { id: number; series_id: number }) => ({
-  issue_id: i.id, status: "pile", format: "print", old_pile: i.series_id === 6, bought_on: day(-5), read_on: null, rating: null, skip_plan: false,
+  issue_id: i.id, status: "pile", format: "print", old_pile: i.series_id === 6, bought_on: day(-5), read_on: null, rating: null, mark: null, skip_plan: false,
 });
 const GREEN_ARROW = [501, 502, 503, 504];
 

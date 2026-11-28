@@ -229,6 +229,9 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-weight: 700;
   padding: 2px 4px 1px; white-space: nowrap; pointer-events: none;
 }
 .stamp b { font-family: var(--mono); font-size: 11px; margin-left: 3px; }
+.stamp.fav { background: var(--pink); }
+.stamp.flop { background: var(--copy); }
+.stamp > .mk { margin-left: 3px; vertical-align: -1px; }
 .wish {
   position: absolute; right: -3px; top: -5px; z-index: 3; background: var(--ink); color: var(--paper);
   font-family: var(--mono); font-weight: 700; font-size: 10px; padding: 1px 4px; pointer-events: none;
@@ -417,16 +420,23 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .toner .slot svg { width: 22px; height: 22px; }
 .toner .slot:hover, .toner .slot.on { color: var(--pink); }
 .toner .slot:disabled { opacity: 0.45; cursor: default; }
-.toner.rate { gap: 4px; padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); }
-.toner.rate button {
-  flex: 1; min-width: 0; border: 2px solid var(--paper); background: transparent; color: var(--paper);
-  font-family: var(--display); font-size: 18px; cursor: pointer;
+/* Read: two optional marks, nothing pressed is the normal state. Favourite takes the pink, a flop only goes grey. */
+.toner.marks { gap: 8px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+.toner .mark {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 2px solid #4a4a46; background: transparent; color: var(--paper); cursor: pointer;
+  font-family: var(--display); font-size: 19px; line-height: 1; text-transform: uppercase;
+  transition: border-color 120ms ease-out, color 120ms ease-out;
 }
-.toner.rate button.on { background: var(--pink); border-color: var(--pink); color: var(--ink); }
-.toner.rate button:disabled { opacity: 0.6; }
+.toner .mark .mk { flex: none; }
+.toner .mark:hover { border-color: var(--paper); }
+.toner .mark.fav:hover { color: var(--pink); }
+.toner .mark.fav.on { background: var(--pink); border-color: var(--pink); color: var(--ink); box-shadow: -4px -3px 0 var(--paper); }
+.toner .mark.flop.on { background: var(--copy); border-color: var(--copy); color: var(--ink); }
+.toner .mark:disabled { opacity: 0.6; cursor: default; }
 @media (min-width: 1000px), (min-width: 700px) and (orientation: landscape) {
   .pane.detail .toner { bottom: -24px; margin-inline: -28px; margin-bottom: -24px; height: 68px; padding-bottom: 0; }
-  .pane.detail .toner.rate { padding-bottom: 8px; }
+  .pane.detail .toner.marks { padding-bottom: 8px; }
 }
 /* On a desktop the pane is far wider than an issue needs: keep the flyer at Fold size and the bar right under it. */
 /* On a desktop the issue spreads out: a large cover on the left, facts and the bar beside it,
@@ -463,9 +473,11 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 /* An issue on its way onto the pile (motion.ts). */
 .cv.flying { position: fixed; z-index: 45; margin: 0; pointer-events: none; }
 
-/* Rating: the grade stamped onto the cover. */
-.cv .stamp.grade { top: 42%; font-size: 26px; padding: 3px 7px 2px; z-index: 3; }
-.stamp.grade b { font-family: var(--mono); font-size: 16px; margin-left: 2px; }
+/* A mark stamped onto the cover: FAVORIT on pink, FLOP as a plain grey copy stamp. */
+.cv .stamp.grade { top: 42%; font-size: 22px; padding: 4px 7px 3px; z-index: 3; display: inline-flex; align-items: center; gap: 4px; }
+.stamp.grade.fav { background: var(--pink); }
+.stamp.grade.flop { background: var(--copy); color: var(--ink); }
+.stamp.grade .mk { margin-top: -2px; }
 .stamp.grade.hit { animation: stamped 220ms 60ms cubic-bezier(0.5, 0, 0.75, 0) backwards; }
 @keyframes stamped {
   from { transform: translate(-50%, -50%) rotate(-22deg) scale(2); opacity: 0; }
@@ -631,15 +643,13 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .bz-strip button.on .cv { outline: 3px solid var(--pink); outline-offset: 2px; }
 .bz-strip .cv { width: 40px; }
 /* Bars: toner on paper, this week in pink. */
-.bz-bars, .bz-grades { display: grid; gap: 3px; height: 96px; align-items: end; border-bottom: 2px solid var(--ink); }
+.bz-bars { display: grid; gap: 3px; height: 96px; align-items: end; border-bottom: 2px solid var(--ink); }
 .bz-bars { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-.bz-grades { grid-template-columns: repeat(10, minmax(0, 1fr)); height: 80px; }
 .bz-bar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .bz-bar i { display: block; width: 100%; min-height: 0; background: var(--ink); }
 .bz-bar.now i { background: var(--pink); box-shadow: inset 0 0 0 2px var(--ink); }
 .bz-bar .d { font-size: 12px; font-weight: 700; line-height: 1.2; padding-bottom: 2px; }
 .bz-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: -6px; }
-.bz-gaxis { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; margin-top: -6px; text-align: center; font-family: var(--display); font-size: 16px; }
 /* Publisher split of the twelve weeks: one bar in the publishers' colours. */
 .bz-split { display: flex; height: 22px; border: 2px solid var(--ink); background: var(--paper-hi); }
 .bz-split i { display: block; flex-basis: 0; min-width: 4px; }
@@ -653,7 +663,7 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .bz-kv .kv > span:last-child { font-weight: 700; }
 .bz-kv .kv .mut { font-weight: 400; }
 .bz-note { margin: 0; font-size: 14px; line-height: 1.4; }
-/* Rankings: the place in Anton, the grade stamped on the right. */
+/* Rankings: the place in Anton, a mark stamped on the right. */
 .bz-rank { list-style: none; margin: -10px 0 0; padding: 0; display: flex; flex-direction: column; }
 .bz-rank button {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 6px 4px 6px 0; border: none;
@@ -671,9 +681,11 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
   flex: none; border: 2px solid var(--ink); background: var(--paper-hi); font-family: var(--display); font-size: 22px; line-height: 1;
   padding: 4px 6px 3px; transform: rotate(-6deg); white-space: nowrap;
 }
-.gstamp b { font-family: var(--mono); font-size: 12px; margin-left: 1px; }
-.gstamp.avg b { margin: 0 3px 0 0; }
-.bz-rank li:first-child .gstamp { background: var(--pink); }
+.gstamp.fav { display: inline-flex; align-items: center; gap: 4px; background: var(--pink); }
+.gstamp.flop { background: var(--copy); }
+.gstamp .mk { display: block; }
+/* Favourites and flops are a list, not a ranking: no place numbers, the cover leads. */
+.bz-rank.marks button { padding-left: 0; }
 /* The way into Bilanz: a quiet bar-chart mark beside the title, a pink print block when open. */
 .titlerow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .statbtn { color: var(--muted); margin: -2px -10px 0 0; }
@@ -884,7 +896,7 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .jw-facts .kv { justify-content: space-between; }
 .jw-facts .kv > span:first-child { width: auto; color: var(--ink); font-weight: 700; font-size: 12px; }
 .jw-facts .kv strong { text-align: right; }
-.jw-facts .g { background: var(--pink); font-family: var(--display); font-size: 16px; padding: 0 5px; margin-left: 6px; font-weight: 400; }
+.jw-facts .g { display: inline-flex; align-items: center; gap: 3px; vertical-align: 1px; background: var(--pink); font-family: var(--display); font-size: 16px; padding: 1px 5px; margin-left: 6px; font-weight: 400; }
 .jw-pub { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 2px; }
 .jw-pub > .d { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; }
 .jw-pubbar { display: flex; height: 10px; border: 1px solid var(--ink); }
@@ -936,9 +948,8 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .jw-item.top .tape { width: 52px; height: 18px; margin-left: -26px; top: -9px; }
 .jw-grade {
   position: absolute; right: -6px; bottom: 12px; z-index: 4; background: var(--pink); color: var(--ink); font-family: var(--display);
-  font-size: 26px; line-height: 1; padding: 3px 6px 2px; transform: rotate(-7deg); box-shadow: 0 2px 0 var(--ink);
+  line-height: 0; padding: 5px 6px; transform: rotate(-7deg); box-shadow: 0 2px 0 var(--ink);
 }
-.jw-grade b { font-family: var(--mono); font-size: 11px; font-weight: 700; }
 
 @media (min-width: 1000px), (min-width: 700px) and (orientation: landscape) {
   /* The wall takes the room of both panes until an issue opens beside it. */

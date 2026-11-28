@@ -137,7 +137,7 @@ export function KatalogList({ month, setMonth, selected, onSelect }: {
       {noNet && (
         <div className="empty">
           <strong style={{ fontSize: 17 }}>Der Katalog braucht Netz.</strong>
-          <span className="mut">Plan und Stapel laufen weiter. „Gelesen“ und Bewertungen merkt sich die App und speichert sie später.</span>
+          <span className="mut">Plan und Stapel laufen weiter. „Gelesen“ und Favoriten merkt sich die App und speichert sie später.</span>
           <a className="btn solid" href="#plan" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none", padding: "0 16px" }}>Zum Plan</a>
         </div>
       )}

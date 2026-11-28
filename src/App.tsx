@@ -115,7 +115,7 @@ function Shell() {
     list = <PlanScreen selected={planShown} onSelect={setPlanSel} />;
     detail = planShown ? (
       <Detail wide={wide} label="Heft im Detail" onClose={closePlan}><IssueDetail issueId={planShown} onClose={closePlan} /></Detail>
-    ) : wide ? <Detail wide label="Heft im Detail" onClose={closePlan}><EmptyDetail text="Tipp ein Heft an, um es zu bewerten, zu verschieben oder aus dem Plan zu nehmen." /></Detail> : null;
+    ) : wide ? <Detail wide label="Heft im Detail" onClose={closePlan}><EmptyDetail text="Tipp ein Heft an, um es zu verschieben, als Favorit zu markieren oder aus dem Plan zu nehmen." /></Detail> : null;
   } else if (tab === "stapel" && stapelSel?.kind === "year") {
     // The Jahreswand takes the whole screen; an issue tapped on it opens beside it, or as a sheet over it.
     const y = stapelSel;

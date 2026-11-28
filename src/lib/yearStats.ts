@@ -2,6 +2,7 @@
 // for the flyer and the fun facts on its tear-off slips. Pure, so tests feed it by hand.
 import { addDays, fromIso } from "./dates";
 import type { Verlag } from "./publisher";
+import type { Mark } from "./types";
 
 export interface YearRead {
   issueId: number;
@@ -10,7 +11,7 @@ export interface YearRead {
   number: string;
   sortNumber: number | null;
   readOn: string;
-  rating: number | null;
+  mark: Mark | null;
   storeDate: string | null;
   verlag: Verlag;
 }
@@ -38,17 +39,19 @@ export interface YearStats {
   /** True while the year is still running. */
   open: boolean;
   months: YearMonth[];
+  /** The year's favourites, hung large on the wall. */
   top: number[];
-  bestSeries: { seriesId: number; avg: number; rated: number } | null;
-  bestIssue: YearRead | null;
+  /** The series with the most favourites (at least two). */
+  bestSeries: { seriesId: number; favs: number } | null;
+  favs: number;
+  flops: number;
   strongestMonth: { month: number; count: number } | null;
   dc: number;
   marvel: number;
   facts: Fact[];
 }
 
-export const TOP_WALL = 5;
-const MIN_RATED = 2;
+const MIN_FAVS = 2;
 /** A regular issue: about 22 story pages, 2.5 mm thick. */
 const PAGES = 22;
 const MM = 2.5;
@@ -117,14 +120,13 @@ export function yearStats(reads: YearRead[], year: number, today: string, series
   }
   const strongest = months.reduce<YearMonth | null>((best, m) => (m.reads.length > (best?.reads.length ?? 0) ? m : best), null);
 
-  // Best first; on a tie the newer read, as in the Bilanz.
-  const rated = list.filter((r): r is YearRead & { rating: number } => r.rating !== null);
-  const byGrade = [...rated].sort((a, b) => b.rating - a.rating || b.readOn.localeCompare(a.readOn) || b.issueId - a.issueId);
-  const bySeries = new Map<number, number[]>();
-  for (const r of rated) bySeries.set(r.seriesId, [...(bySeries.get(r.seriesId) ?? []), r.rating]);
-  const bestSeries = [...bySeries.entries()].filter(([, g]) => g.length >= MIN_RATED)
-    .map(([seriesId, g]) => ({ seriesId, avg: g.reduce((n, x) => n + x, 0) / g.length, rated: g.length }))
-    .sort((a, b) => b.avg - a.avg || b.rated - a.rated || a.seriesId - b.seriesId)[0] ?? null;
+  // Favourites in reading order; the series with the most of them.
+  const favs = list.filter((r) => r.mark === "fav");
+  const bySeries = new Map<number, number>();
+  for (const r of favs) bySeries.set(r.seriesId, (bySeries.get(r.seriesId) ?? 0) + 1);
+  const bestSeries = [...bySeries.entries()].filter(([, n]) => n >= MIN_FAVS)
+    .map(([seriesId, n]) => ({ seriesId, favs: n }))
+    .sort((a, b) => b.favs - a.favs || a.seriesId - b.seriesId)[0] ?? null;
 
   const facts: Fact[] = [];
   if (list.length) {
@@ -172,11 +174,11 @@ export function yearStats(reads: YearRead[], year: number, today: string, series
       });
     }
 
-    // Ohne Note: a nudge, or a pat on the back.
-    const unrated = list.length - rated.length;
-    facts.push({ key: "note", label: "Ohne Note", text: unrated > 0
-      ? `${unrated === 1 ? "1 Heft hat" : `${unrated} Hefte haben`} noch keine Note. Tipp ein Cover an der Wand an, um sie nachzutragen.`
-      : "Jedes Heft hat eine Note. Sauber." });
+    // Erster Favorit: only when there is one; an unmarked year is fine as it is.
+    if (favs.length) {
+      const f = favs[0];
+      facts.push({ key: "fav", label: "Erster Favorit", text: `${seriesName(f.seriesId)} #${f.number} am ${longDate(f.readOn)}${favs.length > 1 ? `. ${favs.length - 1} weitere kamen danach.` : "."}` });
+    }
   }
 
   return {
@@ -187,9 +189,10 @@ export function yearStats(reads: YearRead[], year: number, today: string, series
     first: list[0]?.readOn ?? null,
     open,
     months,
-    top: byGrade.slice(0, TOP_WALL).map((r) => r.issueId),
+    top: favs.map((r) => r.issueId),
     bestSeries,
-    bestIssue: byGrade[0] ?? null,
+    favs: favs.length,
+    flops: list.filter((r) => r.mark === "flop").length,
     strongestMonth: strongest && strongest.reads.length ? { month: strongest.month, count: strongest.reads.length } : null,
     dc: list.filter((r) => r.verlag === "dc").length,
     marvel: list.filter((r) => r.verlag === "marvel").length,

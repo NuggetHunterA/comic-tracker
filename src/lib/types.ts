@@ -20,6 +20,9 @@ export interface Issue {
   is_annual: boolean;
 }
 
+/** Favourite or flop; nothing at all is the normal case. */
+export type Mark = "fav" | "flop";
+
 export interface UserIssue {
   issue_id: number;
   status: Status;
@@ -27,7 +30,10 @@ export interface UserIssue {
   old_pile: boolean;
   bought_on: string | null;
   read_on: string | null;
+  /** Old 1 to 10 grade, kept as an archive; the app no longer asks for it. */
   rating: number | null;
+  /** Optional mark on a read issue: a favourite or a flop. Most stay unmarked. */
+  mark: Mark | null;
   skip_plan: boolean;
   /** Taken from the Archivkiste: only fills evenings the plan leaves empty. */
   archive?: boolean;

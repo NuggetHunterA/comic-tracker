@@ -235,8 +235,8 @@ async function cron(): Promise<string> {
 }
 
 // ---------- Archivkiste ----------
-// Keeps a few envelopes ready: runs from writers the reader rated 9 or 10
-// twice, runs from the built-in list, an issue out this week 10, 20 or 30
+// Keeps a few envelopes ready: runs from writers with two or more of the
+// reader's favourites, runs from the built-in list, an issue out this week 10, 20 or 30
 // years ago, and in October and December a holiday special. DC runs are
 // only kept when DC Universe Infinite has their first issue.
 
@@ -370,11 +370,12 @@ const trimRun = (items: any[]) => {
   const run = [...items].sort(byIssueNumber);
   return run.length > MAX_RUN ? run.slice(0, RUN_START) : run;
 };
-const timesLabel = (n: number) => (n === 2 ? "zweimal" : n === 3 ? "dreimal" : `${n}-mal`);
+/** "Weil 2 Hefte von Tom King zu deinen Favoriten gehören" */
+const favReason = (writer: string, n: number) => `Weil ${n} Hefte von ${writer} zu deinen Favoriten gehören`;
 
-/** Writers with two or more issues rated 9 or 10, and those issues. */
+/** Writers with two or more issues marked as favourites, and those issues. */
 async function ratedWriters(): Promise<Map<string, number[]>> {
-  const { data: rated, error } = await db.from("user_issues").select("issue_id").gte("rating", 9);
+  const { data: rated, error } = await db.from("user_issues").select("issue_id").eq("mark", "fav");
   if (error) throw error;
   const ids = (rated ?? []).map((r) => r.issue_id);
   const out = new Map<string, number[]>();
@@ -413,7 +414,7 @@ async function writerDrafts(ctx: ArchiveCtx, writers: Map<string, number[]>, log
       const r = trimRun(run);
       out.push({
         kind: "writer", items: r, publisher, title: null, year: coverYear(r[0]), writer: name,
-        reason: `Weil du ${name} ${timesLabel(issueIds.length)} eine 9 oder 10 gegeben hast`,
+        reason: favReason(name, issueIds.length),
       });
     }
     log.push(`archive writer ${name}: ${runs.length}`);
@@ -459,7 +460,7 @@ async function classicDraft(ctx: ArchiveCtx, writers: Map<string, number[]>): Pr
     const run = [...items].sort(byIssueNumber);
     return {
       kind: "classic", items: run, publisher: c.publisher, title: c.title, year: coverYear(run[0]), writer: c.writer,
-      reason: rated ? `Weil du ${c.writer} ${timesLabel(rated.length)} eine 9 oder 10 gegeben hast` : "Aus der Klassiker-Liste",
+      reason: rated ? favReason(c.writer, rated.length) : "Aus der Klassiker-Liste",
     };
   }
   return null;

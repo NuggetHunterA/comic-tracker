@@ -9,7 +9,7 @@ import { load, type Data } from "./load";
 import { useListSync } from "./listSync";
 import { actions } from "./actions";
 import { applyOp, enqueue, flushQueue, isNetworkError, loadQueue, loadSnapshot, saveQueue, saveSnapshot, type QueuedOp } from "./offline";
-import type { Issue, Series, UserIssue } from "./types";
+import type { Issue, Mark, Series, UserIssue } from "./types";
 
 export { actions } from "./actions";
 export { eventDone, type EventMark, type EventView } from "./events";
@@ -40,8 +40,8 @@ interface Store {
   backOnline: number | null;
   /** "Gelesen" that waits for the network when there is none. */
   markRead: (issueId: number) => Promise<void>;
-  /** A rating that waits for the network when there is none. */
-  rate: (issueId: number, rating: number | null) => Promise<void>;
+  /** A favourite or flop mark (or none) that waits for the network when there is none. */
+  setMark: (issueId: number, mark: Mark | null) => Promise<void>;
   /**
    * Takes back writes for an issue that still wait for the network and puts the
    * local copy back to `before`. True when a waiting "Gelesen" was among them.
@@ -85,7 +85,7 @@ function withOps(d: Data, ops: QueuedOp[]): Data {
 }
 
 function writeOp(op: QueuedOp): Promise<unknown> {
-  return op.kind === "read" ? actions.markRead(op.issueId, op.day) : actions.rate(op.issueId, op.rating);
+  return op.kind === "read" ? actions.markRead(op.issueId, op.day) : actions.setMark(op.issueId, op.mark);
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message ?? String(e));
@@ -201,7 +201,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     noteRead();
     return later({ kind: "read", issueId, day: todayIso() });
   }, [later]);
-  const rate = useCallback((issueId: number, rating: number | null) => later({ kind: "rate", issueId, rating }), [later]);
+  const setMark = useCallback((issueId: number, m: Mark | null) => later({ kind: "mark", issueId, mark: m }), [later]);
   const takeBack = useCallback(async (issueId: number, before: Partial<UserIssue>) => {
     const q = await getQueue();
     const mine = q.filter((o) => o.issueId === issueId);
@@ -257,8 +257,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const { plan, list, stalled, resort, moveTo, release, previewUp, pullUp, restoreList } = useListSync(data, setData, setError, items, today, events, eventOf, offline !== null);
 
   const value = useMemo(
-    () => ({ data, error, offline, queued, backOnline, markRead, rate, takeBack, today, items, plan, list, resort, moveTo, release, previewUp, pullUp, restoreList, events, eventOf, stalled, reload, remember }),
-    [data, error, offline, queued, backOnline, markRead, rate, takeBack, today, items, plan, list, resort, moveTo, release, previewUp, pullUp, restoreList, events, eventOf, stalled, reload, remember],
+    () => ({ data, error, offline, queued, backOnline, markRead, setMark, takeBack, today, items, plan, list, resort, moveTo, release, previewUp, pullUp, restoreList, events, eventOf, stalled, reload, remember }),
+    [data, error, offline, queued, backOnline, markRead, setMark, takeBack, today, items, plan, list, resort, moveTo, release, previewUp, pullUp, restoreList, events, eventOf, stalled, reload, remember],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

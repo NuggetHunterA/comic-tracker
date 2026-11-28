@@ -3,22 +3,22 @@ import { applyOp, enqueue, flushQueue, isNetworkError, stampLabel, type QueuedOp
 import { syncStatus } from "./syncStatus";
 import type { UserIssue } from "./types";
 
-const ui: UserIssue = { issue_id: 1, status: "pile", format: "print", old_pile: true, bought_on: null, read_on: null, rating: null, skip_plan: false };
+const ui: UserIssue = { issue_id: 1, status: "pile", format: "print", old_pile: true, bought_on: null, read_on: null, rating: null, mark: null, skip_plan: false };
 
 describe("offline queue", () => {
   it("keeps one op per issue and kind, the latest", () => {
     let q: QueuedOp[] = [];
     q = enqueue(q, { kind: "read", issueId: 1, day: "2026-11-11" });
-    q = enqueue(q, { kind: "rate", issueId: 1, rating: 7 });
-    q = enqueue(q, { kind: "rate", issueId: 1, rating: 9 });
-    expect(q).toEqual([{ kind: "read", issueId: 1, day: "2026-11-11" }, { kind: "rate", issueId: 1, rating: 9 }]);
+    q = enqueue(q, { kind: "mark", issueId: 1, mark: "flop" });
+    q = enqueue(q, { kind: "mark", issueId: 1, mark: "fav" });
+    expect(q).toEqual([{ kind: "read", issueId: 1, day: "2026-11-11" }, { kind: "mark", issueId: 1, mark: "fav" }]);
   });
 
-  it("applies read and rating to the local copy", () => {
+  it("applies read and mark to the local copy", () => {
     const read = applyOp(ui, { kind: "read", issueId: 1, day: "2026-11-11" });
     expect(read).toMatchObject({ status: "read", read_on: "2026-11-11" });
-    expect(applyOp(read, { kind: "rate", issueId: 1, rating: 8 })?.rating).toBe(8);
-    expect(applyOp(undefined, { kind: "rate", issueId: 1, rating: 8 })).toBeUndefined();
+    expect(applyOp(read, { kind: "mark", issueId: 1, mark: "fav" })?.mark).toBe("fav");
+    expect(applyOp(undefined, { kind: "mark", issueId: 1, mark: "fav" })).toBeUndefined();
   });
 
   it("stops at the first failed write and keeps the rest in order", async () => {

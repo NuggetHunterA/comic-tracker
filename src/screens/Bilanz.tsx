@@ -4,7 +4,8 @@ import { loadBilanzSeen, saveBilanzSeen, type BilanzSeen } from "../lib/moments"
 import { useStore } from "../lib/store";
 import { dayLabel, monthLabel, shortDate } from "../lib/dates";
 import { issueTitle, seriesLong } from "../lib/labels";
-import { MIN_RATED, gradeLabel, readingStats } from "../lib/stats";
+import { TOP, readingStats, type ReadIssue } from "../lib/stats";
+import { MarkIcon } from "../components/MarkIcon";
 import { Cover } from "../components/Cover";
 import type { StapelSel } from "./StapelScreen";
 import { verlagOf } from "../lib/publisher";
@@ -17,14 +18,14 @@ export function Bilanz({ sel, onSelect }: { sel: StapelSel; onSelect: (s: Stapel
   const { data, items, today } = useStore();
   const reads = useMemo(() => items.filter((i) => i.ui.status === "read"), [items]);
   const stats = useMemo(
-    () => readingStats(reads.map((i) => ({ issueId: i.issue.id, seriesId: i.issue.series_id, readOn: i.ui.read_on, rating: i.ui.rating })), today),
+    () => readingStats(reads.map((i) => ({ issueId: i.issue.id, seriesId: i.issue.series_id, readOn: i.ui.read_on, mark: i.ui.mark ?? null })), today),
     [reads, today],
   );
   // The counters turn over from what this device showed last time; unchanged ones stand still.
   const [seen] = useState(loadBilanzSeen);
   const shown: BilanzSeen = {
     week: String(stats.week.count), last: String(stats.lastWeek), streak: String(stats.streak), month: String(stats.month),
-    total: String(stats.total), avg: stats.avg === null ? "" : gradeLabel(stats.avg),
+    total: String(stats.total), favs: String(stats.favs.length),
   };
   const key = JSON.stringify(shown);
   useEffect(() => {
@@ -38,7 +39,7 @@ export function Bilanz({ sel, onSelect }: { sel: StapelSel; onSelect: (s: Stapel
     return (
       <div className="empty">
         <strong style={{ fontSize: 17 }}>Noch nichts gelesen.</strong>
-        <span className="mut">Sobald du ein Heft als gelesen abhakst und benotest, steht hier, was du liest und was dir am besten gefällt.</span>
+        <span className="mut">Sobald du ein Heft als gelesen abhakst, steht hier, was du liest. Was dir besonders gefällt, markierst du als Favorit, wenn dir danach ist.</span>
       </div>
     );
   }
@@ -48,7 +49,7 @@ export function Bilanz({ sel, onSelect }: { sel: StapelSel; onSelect: (s: Stapel
   const dayMax = Math.max(3, ...week.days.map((d) => d.ids.length));
   const weekMax = Math.max(1, ...weeks.map((w) => w.count));
   const peak = weeks.reduce((m, w, k) => (w.count > weeks[m].count ? k : m), 0);
-  const gradeMax = Math.max(1, ...stats.grades);
+  const readOf = (seriesId: number) => reads.filter((i) => i.issue.series_id === seriesId).length;
   const issueOn = (id: number) => sel?.kind === "issue" && sel.id === id;
 
   return (
@@ -110,41 +111,24 @@ export function Bilanz({ sel, onSelect }: { sel: StapelSel; onSelect: (s: Stapel
       <section aria-label="Zahlen" className="bz-kv">
         <div className="kv"><span>{monthLabel(today)}</span><span>{flap("month")} {stats.month === 1 ? "Heft" : "Hefte"}</span></div>
         <div className="kv"><span>GESAMT</span><span>{flap("total")} {stats.total === 1 ? "Heft" : "Hefte"} gelesen</span></div>
-        <div className="kv"><span>Ø NOTE</span><span>{stats.avg === null ? "noch keine Noten" : <>{flap("avg", "0,0")} <span className="mut">aus {stats.rated} {stats.rated === 1 ? "Note" : "Noten"}</span></>}</span></div>
+        <div className="kv"><span>FAVORITEN</span><span>{stats.favs.length ? <>{flap("favs")} {stats.flops.length > 0 && <span className="mut">· {stats.flops.length} {stats.flops.length === 1 ? "Flop" : "Flops"}</span>}</> : "noch keine"}</span></div>
       </section>
 
-      <section aria-labelledby="bz-issues">
-        <h2 id="bz-issues" className="bz-h">Beste Hefte</h2>
-        {stats.topIssues.length === 0 ? (
-          <p className="mut bz-note">Noch keine Noten. Gib einem Heft nach dem Lesen eine Note von 1 bis 10.</p>
+      <section aria-labelledby="bz-favs">
+        <h2 id="bz-favs" className="bz-h">Favoriten</h2>
+        {stats.favs.length === 0 ? (
+          <p className="mut bz-note">Hat dich ein Heft umgehauen? Markier es nach dem Lesen als Favorit. Muss aber nicht.</p>
         ) : (
-          <ol className="bz-rank">
-            {stats.topIssues.map((r, k) => {
-              const i = byId.get(r.issueId);
-              if (!i) return null;
-              return (
-                <li key={r.issueId}>
-                  <button type="button" className={issueOn(r.issueId) ? "on" : ""} onClick={() => onSelect({ kind: "issue", id: r.issueId })}>
-                    <span className="no">{k + 1}</span>
-                    <Cover issue={i.issue} showNumber={false} />
-                    <span className="t">
-                      <strong>{issueTitle(i.issue, i.series)}</strong>
-                      <span className="d mut">{r.readOn ? dayLabel(r.readOn) : "früher gelesen"}</span>
-                    </span>
-                    <span className="gstamp">{r.rating}<b>/10</b></span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <>
+            <IssueList list={stats.favs.slice(0, TOP)} byId={byId} on={issueOn} onSelect={onSelect} />
+            {stats.favs.length > TOP && <p className="mut bz-note">Und {stats.favs.length - TOP} ältere. Alle hängen groß an der Jahreswand.</p>}
+          </>
         )}
       </section>
 
-      <section aria-labelledby="bz-series">
-        <h2 id="bz-series" className="bz-h">Beste Serien</h2>
-        {stats.topSeries.length === 0 ? (
-          <p className="mut bz-note">Eine Serie kommt hierher, sobald {MIN_RATED} ihrer Hefte eine Note haben.</p>
-        ) : (
+      {stats.topSeries.length > 0 && (
+        <section aria-labelledby="bz-series">
+          <h2 id="bz-series" className="bz-h">Lieblingsserien</h2>
           <ol className="bz-rank">
             {stats.topSeries.map((s, k) => {
               const best = byId.get(s.best);
@@ -156,37 +140,52 @@ export function Bilanz({ sel, onSelect }: { sel: StapelSel; onSelect: (s: Stapel
                     {best && <Cover issue={best.issue} showNumber={false} />}
                     <span className="t">
                       <strong>{seriesLong(data.series.get(s.seriesId))}</strong>
-                      <span className="d mut">{s.rated} BENOTET</span>
+                      <span className="d mut">VON {readOf(s.seriesId)} GELESENEN</span>
                     </span>
-                    <span className="gstamp avg"><b>Ø</b>{gradeLabel(s.avg)}</span>
+                    <span className="gstamp fav" aria-label={`${s.favs} Favoriten`}><MarkIcon mark="fav" filled size={16} />{s.favs}</span>
                   </button>
                 </li>
               );
             })}
           </ol>
-        )}
-      </section>
+        </section>
+      )}
 
-      {stats.rated > 0 && (
-        <section aria-labelledby="bz-grades">
-          <h2 id="bz-grades" className="bz-h">Deine Noten</h2>
-          <div className="bz-grades" role="img" aria-label={stats.grades.map((n, k) => `Note ${k + 1}: ${n}`).join(", ")}>
-            {stats.grades.map((n, k) => (
-              <div key={k} className="bz-bar" title={`Note ${k + 1}: ${hefte(n)}`}>
-                {n > 0 && <span className="d">{n}</span>}
-                <i style={{ height: `${(n / gradeMax) * 100}%` }} />
-              </div>
-            ))}
-          </div>
-          <div className="bz-gaxis">
-            {stats.grades.map((_, k) => <span key={k}>{k + 1}</span>)}
-          </div>
-          {stats.unrated > 0 && (
-            <p className="mut bz-note">{stats.unrated === 1 ? "1 Heft mit Lesedatum hat" : `${stats.unrated} Hefte mit Lesedatum haben`} noch keine Note.</p>
-          )}
+      {stats.flops.length > 0 && (
+        <section aria-labelledby="bz-flops">
+          <h2 id="bz-flops" className="bz-h">Flops</h2>
+          <IssueList list={stats.flops.slice(0, TOP)} byId={byId} on={issueOn} onSelect={onSelect} flop />
+          {stats.flops.length > TOP && <p className="mut bz-note">Und {stats.flops.length - TOP} ältere.</p>}
         </section>
       )}
     </div>
+  );
+}
+
+/** Favourites or flops, newest first, each opening its issue. */
+function IssueList({ list, byId, on, onSelect, flop = false }: {
+  list: ReadIssue[]; byId: Map<number, ReturnType<typeof useStore>["items"][number]>; on: (id: number) => boolean;
+  onSelect: (s: StapelSel) => void; flop?: boolean;
+}) {
+  return (
+    <ul className={`bz-rank marks ${flop ? "flops" : ""}`}>
+      {list.map((r) => {
+        const i = byId.get(r.issueId);
+        if (!i) return null;
+        return (
+          <li key={r.issueId}>
+            <button type="button" className={on(r.issueId) ? "on" : ""} onClick={() => onSelect({ kind: "issue", id: r.issueId })}>
+              <Cover issue={i.issue} showNumber={false} />
+              <span className="t">
+                <strong>{issueTitle(i.issue, i.series)}</strong>
+                <span className="d mut">{r.readOn ? dayLabel(r.readOn) : "früher gelesen"}</span>
+              </span>
+              <span className={`gstamp ${flop ? "flop" : "fav"}`}><MarkIcon mark={flop ? "flop" : "fav"} filled={!flop} size={18} /></span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -195,15 +194,14 @@ function WallEntry({ reads, today, count, onOpen }: { reads: ReturnType<typeof u
   const year = today.slice(0, 4);
   const latest = reads.filter((i) => i.ui.read_on && i.ui.read_on.slice(0, 4) === year && i.ui.read_on <= today)
     .sort((a, b) => (a.ui.read_on ?? "").localeCompare(b.ui.read_on ?? "")).slice(-12);
-  const best = reads.filter((i) => i.ui.read_on?.slice(0, 4) === year && i.ui.rating !== null)
-    .sort((a, b) => (b.ui.rating ?? 0) - (a.ui.rating ?? 0) || (b.ui.read_on ?? "").localeCompare(a.ui.read_on ?? ""))[0];
+  const favs = reads.filter((i) => i.ui.read_on?.slice(0, 4) === year && i.ui.read_on <= today && i.ui.mark === "fav").length;
   return (
     <button type="button" className="jw-entry" onClick={onOpen} aria-label={`Jahreswand ${year} öffnen: ${hefte(count)}`}>
       <span className="row"><h2>{year} <span>{count}</span></h2><span className="go">WAND ÖFFNEN ›</span></span>
       <span className="jw-mini" aria-hidden="true">
         {latest.map((i, k) => <Cover key={i.issue.id} issue={i.issue} showNumber={false} publisherMark={false} eventMark={false} style={{ ["--r" as string]: `${(k % 3) - 1}deg` }} />)}
       </span>
-      <span className="d sub">{count === 1 ? "HEFT" : "HEFTE"} AN DER WAND{best ? ` · BESTES: ${issueTitle(best.issue, best.series).toUpperCase()}` : ""}</span>
+      <span className="d sub">{count === 1 ? "HEFT" : "HEFTE"} AN DER WAND{favs ? ` · ${favs} ${favs === 1 ? "FAVORIT" : "FAVORITEN"} GROSS` : ""}</span>
     </button>
   );
 }

@@ -1,7 +1,7 @@
 // Mutations. Each one writes to Supabase; callers reload afterwards.
 import { insertAt, type EventView } from "./events";
 import { supabase } from "./supabase";
-import type { EventRow, Format, Issue, Settings, UserIssue } from "./types";
+import type { EventRow, Format, Issue, Mark, Settings, UserIssue } from "./types";
 
 export async function check<T extends { error: unknown }>(p: PromiseLike<T>): Promise<T> {
   const r = await p;
@@ -13,7 +13,7 @@ export const actions = {
   markRead: (issueId: number, today: string) =>
     check(supabase.from("user_issues").update({ status: "read", read_on: today, updated_at: new Date().toISOString() }).eq("issue_id", issueId)),
   markUnread: (issueId: number) =>
-    check(supabase.from("user_issues").update({ status: "pile", read_on: null, rating: null }).eq("issue_id", issueId)),
+    check(supabase.from("user_issues").update({ status: "pile", read_on: null, rating: null, mark: null }).eq("issue_id", issueId)),
   /** Read before the app knew about it: no reading date, never on the pile. */
   markReadEarlier: (issueId: number) =>
     check(supabase.from("user_issues").upsert({ issue_id: issueId, status: "read", format: null, read_on: null, skip_plan: false }, { onConflict: "user_id,issue_id" })),
@@ -31,8 +31,8 @@ export const actions = {
       await check(supabase.from("user_issues").upsert(rows.slice(i, i + 500), { onConflict: "user_id,issue_id" }));
     }
   },
-  rate: (issueId: number, rating: number | null) =>
-    check(supabase.from("user_issues").update({ rating }).eq("issue_id", issueId)),
+  setMark: (issueId: number, mark: Mark | null) =>
+    check(supabase.from("user_issues").update({ mark }).eq("issue_id", issueId)),
   skipPlan: (issueId: number, skip: boolean) =>
     check(supabase.from("user_issues").update({ skip_plan: skip }).eq("issue_id", issueId)),
   setBought: (issueId: number, boughtOn: string | null) =>

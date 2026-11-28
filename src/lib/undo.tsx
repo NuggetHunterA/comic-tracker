@@ -10,7 +10,7 @@ import type { UserIssue } from "./types";
 export interface ReadUndo {
   issueId: number;
   title: string;
-  before: Pick<UserIssue, "status" | "read_on" | "rating">;
+  before: Pick<UserIssue, "status" | "read_on" | "mark">;
   /** Its place in the reading list, if it had one. */
   slot: { index: number; entry: ListEntry } | null;
 }
@@ -43,7 +43,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     return {
       issueId,
       title: issueTitle(issue, data?.series.get(issue.series_id)),
-      before: { status: ui.status, read_on: ui.read_on, rating: ui.rating },
+      before: { status: ui.status, read_on: ui.read_on, mark: ui.mark ?? null },
       slot: index >= 0 ? { index, entry: list[index] } : null,
     };
   }, [data, list]);

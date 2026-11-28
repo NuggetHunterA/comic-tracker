@@ -34,11 +34,11 @@ const envelope = (id: number, kind: string, issue_ids: number[], extra: Record<s
 });
 export const ARCHIVE = [
   envelope(1, "classic", [1404, 1405, 1406, 1407], { series_id: 3, title: "Year One", label_year: 1987, label_writer: "Frank Miller", reason: "Aus der Klassiker-Liste", verified: true }),
-  envelope(2, "writer", [2001, 2002, 2003, 2004, 2005, 2006], { series_id: 4, label_year: 2015, label_writer: "Tom King", reason: "Weil du Tom King zweimal eine 9 oder 10 gegeben hast" }),
+  envelope(2, "writer", [2001, 2002, 2003, 2004, 2005, 2006], { series_id: 4, label_year: 2015, label_writer: "Tom King", reason: "Weil 2 Hefte von Tom King zu deinen Favoriten gehören" }),
   envelope(3, "classic", [1608, 1609, 1610, 1611, 1612, 1613], { series_id: 3, title: "Hush", label_year: 2002, label_writer: "Jeph Loeb", reason: "Aus der Klassiker-Liste", verified: true }),
 ];
 
-export const pile = (issue_id: number) => ({ issue_id, status: "pile", format: "print", old_pile: false, bought_on: null, read_on: null, rating: null, skip_plan: false });
+export const pile = (issue_id: number) => ({ issue_id, status: "pile", format: "print", old_pile: false, bought_on: null, read_on: null, rating: null, mark: null, skip_plan: false });
 
 const TABLES: Record<string, unknown[]> = {
   settings: [{ infinite_delay_days: 30, webtoon_delay_days: 30, max_per_evening: 3, list_rules: null }],

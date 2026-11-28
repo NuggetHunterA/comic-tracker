@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { gradeLabel, readingStats, type ReadIssue } from "./stats";
+import { readingStats, type ReadIssue } from "./stats";
+import type { Mark } from "./types";
 
 // 2026-11-04 is a Wednesday; its week starts Monday 2026-11-02.
 const TODAY = "2026-11-04";
 let next = 1;
-const read = (readOn: string | null, rating: number | null = null, seriesId = 1): ReadIssue => ({ issueId: next++, seriesId, readOn, rating });
+const read = (readOn: string | null, mark: Mark | null = null, seriesId = 1): ReadIssue => ({ issueId: next++, seriesId, readOn, mark });
 
 describe("readingStats", () => {
   it("counts this week from Monday and last week apart", () => {
@@ -35,36 +36,30 @@ describe("readingStats", () => {
     expect(readingStats([read("2026-11-02")], TODAY).streak).toBe(0);
   });
 
-  it("ranks issues by grade, the newer read first on a tie", () => {
-    const a = read("2026-10-01", 9);
-    const b = read("2026-10-20", 9);
-    const c = read(null, 10);
-    const s = readingStats([a, b, c, read("2026-11-01", 4), read("2026-11-02")], TODAY);
-    expect(s.topIssues.map((r) => r.issueId)).toEqual([c.issueId, b.issueId, a.issueId, expect.any(Number)]);
-    expect(s.rated).toBe(4);
-    expect(s.unrated).toBe(1);
-    expect(s.avg).toBeCloseTo(8);
-    expect(s.grades[8]).toBe(2);
+  it("lists favourites and flops, the newest read first, undated last", () => {
+    const a = read("2026-10-01", "fav");
+    const b = read("2026-10-20", "fav");
+    const c = read(null, "fav");
+    const f = read("2026-11-01", "flop");
+    const s = readingStats([a, b, c, f, read("2026-11-02")], TODAY);
+    expect(s.favs.map((r) => r.issueId)).toEqual([b.issueId, a.issueId, c.issueId]);
+    expect(s.flops.map((r) => r.issueId)).toEqual([f.issueId]);
   });
 
-  it("ranks only series with two graded issues", () => {
+  it("ranks only series with two favourites, most first", () => {
     const s = readingStats([
-      read("2026-10-01", 10, 7),
-      read("2026-10-02", 8, 1), read("2026-10-03", 9, 1),
-      read("2026-10-04", 9, 2), read("2026-10-05", 9, 2), read("2026-10-06", 6, 2),
+      read("2026-10-01", "fav", 7),
+      read("2026-10-02", "fav", 1), read("2026-10-03", "fav", 1),
+      read("2026-10-04", "fav", 2), read("2026-10-05", "fav", 2), read("2026-10-06", "fav", 2), read("2026-10-07", "flop", 2),
     ], TODAY);
-    expect(s.topSeries.map((x) => x.seriesId)).toEqual([1, 2]);
-    expect(s.topSeries[0]).toMatchObject({ avg: 8.5, rated: 2 });
+    expect(s.topSeries.map((x) => x.seriesId)).toEqual([2, 1]);
+    expect(s.topSeries[0]).toMatchObject({ favs: 3 });
   });
 
   it("is empty without reads", () => {
     const s = readingStats([], TODAY);
     expect(s.week.count).toBe(0);
-    expect(s.avg).toBeNull();
+    expect(s.favs).toEqual([]);
     expect(s.topSeries).toEqual([]);
   });
-});
-
-describe("gradeLabel", () => {
-  it("uses a comma", () => expect(gradeLabel(8.4567)).toBe("8,5"));
 });

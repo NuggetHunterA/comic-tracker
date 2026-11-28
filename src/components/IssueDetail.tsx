@@ -4,9 +4,10 @@ import { actions, useStore, eventDone } from "../lib/store";
 import { addDays, dateLabel, dayLabel, shortDate } from "../lib/dates";
 import { FORMAT_LABEL, issueTitle, seriesLong } from "../lib/labels";
 import { readableFrom } from "../lib/plan";
-import type { Format, Issue } from "../lib/types";
+import type { Format, Issue, Mark } from "../lib/types";
 import { HandIcon } from "./HandIcon";
 import { Cover } from "./Cover";
+import { MARK_LABEL, MarkIcon } from "./MarkIcon";
 import { FormatChips } from "./FormatChips";
 import { useRun } from "./useRun";
 import { ErrorNote } from "./ErrorNote";
@@ -60,7 +61,7 @@ function useDesk() {
 }
 
 function IssueDetailBody({ issueId, onClose }: Props) {
-  const { data, today, plan, list, moveTo, release, markRead: read, rate } = useStore();
+  const { data, today, plan, list, moveTo, release, markRead: read, setMark } = useStore();
   const { run, retry, busy, error } = useRun();
   const { snapshot, offerRead } = useUndo();
   const [picked, setPickFormat] = useState<Format | null>(null);
@@ -69,7 +70,7 @@ function IssueDetailBody({ issueId, onClose }: Props) {
   const showMore = moreOpen || desk;
   const head = useRef<HTMLDivElement>(null);
   // What was just done here, so only that plays its moment (not every time the detail opens).
-  const [stamped, setStamped] = useState<number | null>(null);
+  const [stamped, setStamped] = useState<Mark | null>(null);
   const [pinned, setPinned] = useState(false);
   const [justFollowed, setJustFollowed] = useState(false);
   const issue = data?.issues.get(issueId);
@@ -167,7 +168,11 @@ function IssueDetailBody({ issueId, onClose }: Props) {
     <div key={issueId} className="issue-detail">
       <div ref={head} className="dhead">
         <Cover issue={issue} readable={!ui || readable || ui.status === "read"} showNumber={false} tape={ui?.status === "read" ? "GELESEN" : true} style={{ width: "var(--detail-cover, 96px)", flex: "none", transform: "rotate(-1.5deg)" }}>
-          {ui?.status === "read" && ui.rating && <span key={ui.rating} className={`stamp grade ${stamped === ui.rating ? "hit" : ""}`}>{ui.rating}<b>/10</b></span>}
+          {ui?.status === "read" && ui.mark && (
+            <span key={ui.mark} className={`stamp grade ${ui.mark} ${stamped === ui.mark ? "hit" : ""}`}>
+              {ui.mark === "fav" && <MarkIcon mark="fav" filled size={20} />}{ui.mark === "fav" ? "FAVORIT" : "FLOP"}
+            </span>
+          )}
           {ui?.status === "wishlist" && <span className={`pinned ${pinned ? "swing" : ""}`}><span className="pin" /><span className="lbl">WUNSCH</span></span>}
         </Cover>
         <div className="dmeta">
@@ -226,18 +231,24 @@ function IssueDetailBody({ issueId, onClose }: Props) {
       <ErrorNote error={error} onRetry={retry} busy={busy} />
 
       {ui?.status === "read" ? (
-        <div role="radiogroup" aria-label="Bewertung von 1 bis 10" className="toner rate">
-          {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={ui.rating === n} className={ui.rating === n ? "on" : ""} disabled={busy}
-              onClick={(e) => {
-                if (ui.rating !== n) {
-                  pressStamp(e.currentTarget);
-                  setStamped(n);
-                  thud(cover(), 230);
-                }
-                run(() => rate(issueId, ui.rating === n ? null : n));
-              }}>{n}</button>
-          ))}
+        // Optional: most issues stay unmarked. A second tap takes the mark off again.
+        <div role="group" aria-label="Markieren, wenn du magst" className="toner marks">
+          {(["fav", "flop"] as const).map((m) => {
+            const on = ui.mark === m;
+            return (
+              <button key={m} type="button" aria-pressed={on} className={`mark ${m} ${on ? "on" : ""}`} disabled={busy}
+                onClick={(e) => {
+                  if (!on) {
+                    pressStamp(e.currentTarget);
+                    setStamped(m);
+                    thud(cover(), 230);
+                  }
+                  run(() => setMark(issueId, on ? null : m));
+                }}>
+                <MarkIcon mark={m} filled={on} />{MARK_LABEL[m]}
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="toner">

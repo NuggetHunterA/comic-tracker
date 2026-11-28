@@ -1,12 +1,12 @@
 // The evening without network: the last loaded state kept in IndexedDB, and a
-// queue of "Gelesen" and ratings that waits there until the network is back.
+// queue of "Gelesen" and favourite/flop marks that waits there until the network is back.
 
-import type { UserIssue } from "./types";
+import type { Mark, UserIssue } from "./types";
 
 /** A write that can wait for the network. */
 export type QueuedOp =
   | { kind: "read"; issueId: number; day: string }
-  | { kind: "rate"; issueId: number; rating: number | null };
+  | { kind: "mark"; issueId: number; mark: Mark | null };
 
 const DB = "comic-tracker";
 const STORE = "kv";
@@ -58,7 +58,8 @@ export interface Snapshot<D> {
 export const saveSnapshot = <D>(data: D, at: string) => quiet(() => put("snapshot", { data, at }), undefined);
 export const loadSnapshot = <D>() => quiet(() => get<Snapshot<D>>("snapshot"), undefined);
 
-export const loadQueue = () => quiet(async () => (await get<QueuedOp[]>("queue")) ?? [], [] as QueuedOp[]);
+// Ops of a kind this version no longer writes (the old 1 to 10 grade) are dropped.
+export const loadQueue = () => quiet(async () => ((await get<QueuedOp[]>("queue")) ?? []).filter((o) => o.kind === "read" || o.kind === "mark"), [] as QueuedOp[]);
 export const saveQueue = (q: QueuedOp[]) => quiet(() => put("queue", q), undefined);
 
 /** A later op on the same issue and kind replaces an earlier one. */
@@ -70,7 +71,7 @@ export function enqueue(q: QueuedOp[], op: QueuedOp): QueuedOp[] {
 export function applyOp(ui: UserIssue | undefined, op: QueuedOp): UserIssue | undefined {
   if (!ui) return ui;
   if (op.kind === "read") return { ...ui, status: "read", read_on: op.day };
-  return { ...ui, rating: op.rating };
+  return { ...ui, mark: op.mark };
 }
 
 /** Writes the queue in order; stops at the first failure and returns what is left. */

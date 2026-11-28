@@ -27,7 +27,7 @@ function uncovered(): Promise<void> {
 interface Props {
   today: string;
   count: number;
-  grades: number[];
+  favs: number;
   streak: number;
   next: { label: string; onClick: () => void } | null;
 }
@@ -37,10 +37,10 @@ interface Props {
  * evening's tally typed under it. The press plays once, right after the last
  * "Gelesen"; afterwards the stamp just stands there until midnight.
  */
-export function Feierabend({ today, count, grades, streak, next }: Props) {
+export function Feierabend({ today, count, favs, streak, next }: Props) {
   const stamp = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
-  const text = receipt(count, grades, streak);
+  const text = receipt(count, favs, streak);
 
   useLayoutEffect(() => {
     const st = stamp.current;

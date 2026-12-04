@@ -45,7 +45,7 @@ test("mark a read issue as favourite, take it off, mark it a flop", async ({ pag
 
   // The Bilanz lists the favourite and the flop, and asks for no grades.
   await page.goto("/#stapel");
-  await page.getByRole("button", { name: "Bilanz: was du gelesen hast" }).click();
+  await page.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: "Bilanz" }).click();
   await expect(page.getByRole("region", { name: "Favoriten" }).getByRole("button", { name: /Absolute Batman #1/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Flops" }).getByRole("button", { name: /Absolute Batman #2/ })).toBeVisible();
   await expect(page.getByText(/Note/)).toHaveCount(0);

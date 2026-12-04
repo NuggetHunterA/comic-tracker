@@ -367,6 +367,13 @@ async function keep(ctx: ArchiveCtx, d: Draft): Promise<boolean> {
     verified = !!url;
     if (!url) status = "unavailable";
   }
+  if (verified) {
+    // An envelope missed on Infinite before goes back in the box once it is found.
+    const { error } = await db.from("archive_suggestions")
+      .update({ status: "open", verified: true, valid_from: d.validFrom ?? null, reason: d.reason })
+      .eq("kind", d.kind).eq("issue_ids", `{${items.map((i) => i.id).join(",")}}`).eq("status", "unavailable");
+    if (error) throw error;
+  }
   const { error } = await db.from("archive_suggestions").upsert({
     kind: d.kind,
     season: d.season ?? null,
@@ -530,7 +537,8 @@ async function seasonDraft(ctx: ArchiveCtx, today: string): Promise<Draft | null
     const key = `archive:season:${season}:${today}`;
     if (await getState(key)) continue;
     await setState(key, new Date().toISOString());
-    const seasonal = new Set(ctx.suggestions.filter((x) => x.kind === "season").map((x) => x.series_id));
+    // Specials once missed on Infinite may be found now: only shown or decided ones stay out.
+    const seasonal = new Set(ctx.suggestions.filter((x) => x.kind === "season" && x.status !== "unavailable").map((x) => x.series_id));
     for (const term of SEASON_TERMS[season]) {
       const res = await metron("series/", { name: term, publisher_name: PUBLISHERS.DC });
       const cands = shuffle((res.results ?? []).filter((r: any) => !seasonal.has(r.id) && !ctx.ownedSeries.has(r.id)));

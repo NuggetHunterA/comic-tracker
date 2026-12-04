@@ -19,15 +19,16 @@ test("start, tabs, detail, back button and deep link", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   // Every tab opens and shows its heading.
-  for (const tab of ["Stapel", "Katalog", "Serien", "Plan"]) {
+  for (const [tab, hash] of [["Liste", "stapel"], ["Katalog", "katalog"], ["Serien", "serien"], ["Plan", "plan"]]) {
     await nav.getByRole("link", { name: new RegExp(tab) }).click();
-    await expect(page).toHaveURL(new RegExp(`#${tab.toLowerCase()}$`));
+    await expect(page).toHaveURL(new RegExp(`#${hash}$`));
     await expect(nav.getByRole("link", { name: new RegExp(tab) })).toHaveAttribute("aria-current", "page");
   }
 
   // An issue on the pile opens in the detail, and the URL says which.
-  await nav.getByRole("link", { name: /Stapel/ }).click();
-  await page.locator("main").getByRole("button", { name: /Absolute Batman/ }).first().click();
+  await nav.getByRole("link", { name: /Liste/ }).click();
+  await page.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: /Einkauf/ }).click();
+  await page.locator("main").getByRole("button", { name: /^Absolute Batman #\d+ SEIT/ }).first().click();
   await expect(page).toHaveURL(/#stapel\/(heft|serie)\/\d+/);
   const detail = page.getByLabel("Stapel im Detail");
   await expect(detail).toBeVisible();
@@ -68,7 +69,7 @@ test("Archivkiste: blind envelope on the empty evening, flyer in the thin week",
 
   await page.goto("/");
   // Nothing on the pile is readable: tonight gets one blind envelope, the week the flyer.
-  await expect(page.getByText("Heute ist nichts lesbar. Dafür ist Post aus dem Archiv da.")).toBeVisible();
+  await expect(page.getByText("Im Regal ist gerade nichts lesbar. Dafür ist Post aus dem Archiv da.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Überraschung aus dem Archiv/ })).toHaveCount(1);
   const flyer = page.getByRole("region", { name: "Aus dem Archiv" });
   await expect(flyer.getByRole("button", { name: /^Umschlag aufreißen: \d{4}/ })).toHaveCount(2);

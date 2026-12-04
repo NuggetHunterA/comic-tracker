@@ -19,6 +19,8 @@ test("last issue of tonight and of an event: seal, then Feierabend stamp", async
   });
   await page.goto("/");
   const wall = page.getByRole("region", { name: "Heute Abend lesen" });
+  // The table starts empty: the app lays out tonight's issue.
+  await page.getByRole("button", { name: "Leg mir was hin" }).click();
   await wall.getByRole("button", { name: /als gelesen markieren/ }).click();
 
   // The covers gather into the seal; a tap skips to the end.

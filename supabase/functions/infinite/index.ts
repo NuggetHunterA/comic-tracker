@@ -27,7 +27,7 @@ async function page(path: string): Promise<string> {
 
 const attempt = (path: string) => page(path).catch(() => "");
 
-/** The series page: pasted or found earlier, else from Infinite's sitemap, else from its search. */
+/** The series page from Infinite's series sitemap. */
 async function findSeries(name: string, yearBegan: number | null): Promise<string | null> {
   const index = await attempt("/sitemap.xml");
   const maps = [...index.matchAll(/<loc>([^<]*sitemap-comicseries[^<]*)<\/loc>/g)].map((m) => m[1]);
@@ -35,7 +35,21 @@ async function findSeries(name: string, yearBegan: number | null): Promise<strin
     const hit = pickSeries(await attempt(map), name, yearBegan);
     if (hit) return hit;
   }
-  return pickSeries(await attempt(`/search?q=${encodeURIComponent(name)}&group=comics`), name, yearBegan);
+  return null;
+}
+
+/**
+ * Looks the issue up in Infinite's book sitemaps. Its search page is an app-only shell by now
+ * (it redirects to "coming soon in the apps" and lists no books), so it no longer finds anything.
+ */
+async function findInSitemaps(name: string, yearBegan: number | null, number: string): Promise<string | null> {
+  const index = await attempt("/sitemap.xml");
+  const maps = [...index.matchAll(/<loc>([^<]*sitemap-book[^<]*)<\/loc>/g)].map((m) => m[1]);
+  for (const map of maps) {
+    const hit = pickBook(await attempt(map), name, yearBegan, number);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 async function issueLink(issueId: number): Promise<string | null> {
@@ -52,9 +66,9 @@ async function issueLink(issueId: number): Promise<string | null> {
     seriesUrl = await findSeries(s.name, s.year_began);
     if (seriesUrl) await db.from("series").update({ infinite_url: seriesUrl }).eq("id", s.id);
   }
-  // The series page lists the newest issues; the issue search covers older ones.
+  // The series page lists the newest issues; the book sitemaps list every issue page.
   let url = seriesUrl ? await findOnSeriesPages((n) => attempt(`${seriesUrl}?page=${n}`), s.name, s.year_began, issue.number) : null;
-  url ??= pickBook(await attempt(`/search?q=${encodeURIComponent(`${s.name} ${issue.number}`)}&group=comics`), s.name, s.year_began, issue.number);
+  url ??= await findInSitemaps(s.name, s.year_began, issue.number);
   if (url) await db.from("issues").update({ infinite_url: url }).eq("id", issue.id);
   return url;
 }

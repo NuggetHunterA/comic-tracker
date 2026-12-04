@@ -8,7 +8,8 @@ import { seriesLong } from "./lib/labels";
 import { IssueDetail } from "./components/IssueDetail";
 import { InfiniteDrop } from "./components/InfiniteDrop";
 import { ImportForm } from "./components/ImportForm";
-import { PlanScreen } from "./screens/PlanScreen";
+import { PlanScreen, ShelfPane, useTableCleanup } from "./screens/PlanScreen";
+import { useTable } from "./lib/table";
 import { StapelList, StapelSeries } from "./screens/StapelScreen";
 import { Jahreswand } from "./screens/Jahreswand";
 import { KatalogList } from "./screens/KatalogScreen";
@@ -62,7 +63,7 @@ function Shell() {
   const wide = useWide();
   const route = useRoute();
   const { tab } = route;
-  const { data, error, plan, today, items, reload } = useStore();
+  const { data, error, today, items, reload } = useStore();
   const [retrying, setRetrying] = useState(false);
   const retry = useCallback(() => {
     setRetrying(true);
@@ -90,17 +91,17 @@ function Shell() {
   const backStapel = (sel: StapelSel) => backTo({ tab: "stapel", sel });
   const backSerien = (sel: SerienSel) => backTo({ tab: "serien", sub: serienTab, sel });
 
-  const tonight = plan.find((e) => e.date === today)?.entries ?? [];
+  useTableCleanup();
+  const onTable = useTable();
   const pile = items.filter((i) => i.ui.status === "pile" && i.readable).length;
   const counters: Record<Tab, string> = {
-    plan: `${tonight.length} HEUTE`,
+    plan: `${onTable.length} HEUTE`,
     stapel: String(pile),
     katalog: monthLabel(month),
     serien: String(data?.followed.length ?? 0),
   };
 
-  // Unfolded, the detail pane shows something useful right away.
-  const planShown = planSel ?? (wide ? tonight[0]?.issueId ?? null : null);
+  const planShown = planSel;
   const closePlan = useCallback(() => backTo({ tab: "plan", sel: null }), []);
   const closeStapel = useCallback(() => backTo({ tab: "stapel", sel: null }), []);
   const closeKatalog = useCallback(() => backTo({ tab: "katalog", sel: null }), []);
@@ -112,10 +113,14 @@ function Shell() {
   let listClass = "";
 
   if (tab === "plan") {
-    list = <PlanScreen selected={planShown} onSelect={setPlanSel} />;
+    list = <PlanScreen wide={wide} selected={planShown} onSelect={setPlanSel} />;
+    // Unfolded, the shelf fills the right pane; an issue opened from it takes its place until closed.
     detail = planShown ? (
-      <Detail wide={wide} label="Heft im Detail" onClose={closePlan}><IssueDetail issueId={planShown} onClose={closePlan} /></Detail>
-    ) : wide ? <Detail wide label="Heft im Detail" onClose={closePlan}><EmptyDetail text="Tipp ein Heft an, um es zu verschieben, als Favorit zu markieren oder aus dem Plan zu nehmen." /></Detail> : null;
+      <Detail wide={wide} label="Heft im Detail" onClose={closePlan}>
+        {wide && <BackButton onClick={closePlan}>Zum Regal</BackButton>}
+        <IssueDetail issueId={planShown} onClose={closePlan} />
+      </Detail>
+    ) : wide ? <Detail wide label="Regal" onClose={closePlan}><ShelfPane wide onSelect={setPlanSel} /></Detail> : null;
   } else if (tab === "stapel" && stapelSel?.kind === "year") {
     // The Jahreswand takes the whole screen; an issue tapped on it opens beside it, or as a sheet over it.
     const y = stapelSel;

@@ -1,180 +1,122 @@
 import { useMemo, useState } from "react";
-import { isSub } from "../lib/publisher";
-import { useStore, type Item } from "../lib/store";
+import { actions, useStore, type Item } from "../lib/store";
+import { useRun } from "../components/useRun";
+import { ErrorNote } from "../components/ErrorNote";
 import { dayLabel, fromIso, shortDate } from "../lib/dates";
-import { FORMAT_LABEL, issueTitle, runsLabel, seriesLong, seriesTitle } from "../lib/labels";
+import { FORMAT_LABEL, issueTitle, runsLabel, seriesLong } from "../lib/labels";
 import { Cover } from "../components/Cover";
 import { useSeriesRange } from "../components/AllIssues";
 import { AllIssuesButton } from "./SerienScreen";
-import { EventTags } from "./PlanScreen";
+import { EventTags } from "../components/EventTags";
 import { Bilanz } from "./Bilanz";
 import { HandIcon } from "../components/HandIcon";
 
 export type { StapelSel } from "../lib/route";
 import type { StapelSel } from "../lib/route";
-type Filter = "alle" | "print" | "infinite" | "webtoon" | "gelesen";
-
 const isOpen = (i: Item) => i.ui.status === "pile";
 
-export function useStapel(filter: Filter) {
-  const { items, plan } = useStore();
-  return useMemo(() => {
-    // Series show up in the order the plan reaches them.
-    const firstPlanned = new Map<number, number>();
-    let k = 0;
-    for (const e of plan) for (const x of e.entries) {
-      const sid = items.find((i) => i.issue.id === x.issueId)?.issue.series_id;
-      if (sid !== undefined && !firstPlanned.has(sid)) firstPlanned.set(sid, k);
-      k++;
-    }
-    const shown = items.filter((i) => {
-      if (filter === "gelesen") return i.ui.status === "read";
-      if (!isOpen(i)) return false;
-      if (filter === "print") return i.ui.format === "print";
-      if (filter === "infinite" || filter === "webtoon") return i.ui.format === filter;
-      return true;
-    });
-    const readable = shown.filter((i) => i.readable || i.ui.status === "read");
-    const expected = shown.filter((i) => !i.readable && i.ui.status !== "read")
-      .sort((a, b) => (a.readableFrom ?? "9999").localeCompare(b.readableFrom ?? "9999"));
-    const groups = new Map<number, Item[]>();
-    for (const i of readable.sort((a, b) => (a.issue.sort_number ?? 0) - (b.issue.sort_number ?? 0))) {
-      if (!groups.has(i.issue.series_id)) groups.set(i.issue.series_id, []);
-      groups.get(i.issue.series_id)!.push(i);
-    }
-    const rank = (sid: number) => firstPlanned.get(sid) ?? Infinity;
-    const ordered = [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1].length - a[1].length);
-    const read = filter === "alle" ? items.filter((i) => i.ui.status === "read").length : 0;
-    return { readable, expected, groups: ordered, read };
-  }, [items, plan, filter]);
-}
+type View = "reihenfolge" | "einkauf" | "bilanz";
+const VIEWS: { id: View; label: string }[] = [
+  { id: "reihenfolge", label: "Reihenfolge" },
+  { id: "einkauf", label: "Einkauf" },
+  { id: "bilanz", label: "Bilanz" },
+];
 
-/** The Bilanz stays open while the Jahreswand is on top of it, so going back lands there again. */
-let bilanzOpen = false;
+/** The view stays while the app is open, so coming back from the Jahreswand lands in the Bilanz again. */
+let lastView: View = "reihenfolge";
 
 export function StapelList({ wide, sel, onSelect }: { wide: boolean; sel: StapelSel; onSelect: (s: StapelSel) => void }) {
-  const [filter, setFilter] = useState<Filter>("alle");
-  const [view, setView] = useState<"serie" | "reihenfolge">("serie");
-  const [bilanz, setBilanzState] = useState(bilanzOpen);
-  const setBilanz = (on: boolean) => { bilanzOpen = on; setBilanzState(on); };
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const { readable, expected, groups } = useStapel(filter);
-  const reading = filter === "gelesen";
-  const counts = useStapel("alle");
+  const { items, plan } = useStore();
+  const [view, setViewState] = useState<View>(lastView);
+  const setView = (v: View) => { lastView = v; setViewState(v); };
+  const { readable, toBuy, read } = useMemo(() => {
+    const open = items.filter(isOpen);
+    return {
+      readable: open.filter((i) => i.readable).length,
+      toBuy: open.filter((i) => i.ui.format === "print" && !i.ui.bought_on)
+        .sort((a, b) => (a.issue.store_date ?? "9999").localeCompare(b.issue.store_date ?? "9999") || (a.issue.sort_number ?? 0) - (b.issue.sort_number ?? 0)),
+      read: items.filter((i) => i.ui.status === "read").length,
+    };
+  }, [items]);
+  const last = plan.filter((e) => e.entries.length).map((e) => e.date).pop();
+  const summary =
+    view === "reihenfolge" ? `${readable} ${readable === 1 ? "HEFT" : "HEFTE"} OFFEN${last ? ` · REICHT BIS ${dayLabel(last)}` : ""}` :
+    view === "einkauf" ? `${toBuy.length} NOCH NICHT GEKAUFT` :
+    `${read} GELESEN`;
 
   return (
     <>
       <div className="titlerow">
-        <h1 style={{ fontSize: wide ? 48 : 52 }}>{bilanz ? "Bilanz" : "Stapel"}</h1>
-        {!bilanz && (
-          <button type="button" className={`ansagebtn ${sel?.kind === "ansage" ? "on" : ""}`} aria-current={sel?.kind === "ansage" ? "true" : undefined}
-            onClick={() => onSelect({ kind: "ansage" })}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" aria-hidden="true">
-              <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
-            </svg>
-            Ansage
-          </button>
-        )}
-        <button type="button" className={`iconbtn statbtn ${bilanz ? "on" : ""}`} aria-pressed={bilanz} aria-label="Bilanz: was du gelesen hast"
-          title="Bilanz" onClick={() => setBilanz(!bilanz)}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
-            <path d="M3 21h18M6 21v-6M11 21V5M16 21v-9M21 21v-4" />
+        <h1 style={{ fontSize: wide ? 48 : 52 }}>Liste</h1>
+        <button type="button" className={`ansagebtn ${sel?.kind === "ansage" ? "on" : ""}`} aria-current={sel?.kind === "ansage" ? "true" : undefined}
+          onClick={() => onSelect({ kind: "ansage" })}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
           </svg>
+          Ansage
         </button>
       </div>
-      <span className="d" style={{ fontSize: 14 }}>
-        {bilanz ? `${counts.read} GELESEN` : view === "serie" && reading ? `${readable.length} GELESEN` : view === "serie" ? `${readable.length} LESBAR · ${expected.length} ERWARTET` : `${counts.readable.length} LESBAR · ${counts.expected.length} ERWARTET`}
-      </span>
-      {bilanz ? <Bilanz sel={sel} onSelect={onSelect} /> : <>
-      <div className="tabs" role="group" aria-label="Ansicht">
-        {(["serie", "reihenfolge"] as const).map((v) => (
-          <button key={v} type="button" className={`seg ${view === v ? "on" : ""}`} aria-pressed={view === v} onClick={() => setView(v)}>
-            {v === "serie" ? "Nach Serie" : "Reihenfolge"}
+      <span className="d" style={{ fontSize: 14 }}>{summary}</span>
+      <div className="tabs three" role="group" aria-label="Ansicht">
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" className={`seg ${view === v.id ? "on" : ""}`} aria-pressed={view === v.id} onClick={() => setView(v.id)}>
+            {v.label}{v.id === "einkauf" && toBuy.length > 0 ? ` · ${toBuy.length}` : ""}
           </button>
         ))}
       </div>
-      {view === "reihenfolge" ? <StapelOrder sel={sel} onSelect={onSelect} /> : <>
-      <div className="chips" role="group" aria-label="Filter">
-        {(["alle", "print", "infinite", "webtoon", "gelesen"] as Filter[]).map((f) => (
-          <button key={f} type="button" className={`chip ${filter === f ? "on" : ""}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-            {f === "alle" ? "Alle" : f === "gelesen" ? "Gelesen" : FORMAT_LABEL[f]}
-          </button>
-        ))}
-      </div>
+      {view === "reihenfolge" ? <StapelOrder sel={sel} onSelect={onSelect} /> :
+        view === "einkauf" ? <Einkauf list={toBuy} sel={sel} onSelect={onSelect} /> :
+        <Bilanz sel={sel} onSelect={onSelect} />}
+    </>
+  );
+}
 
-      {groups.length === 0 && expected.length === 0 && (
-        <div className="empty">
-          <strong style={{ fontSize: 17 }}>{reading ? "Noch nichts gelesen." : "Der Stapel ist leer."}</strong>
-          {!reading && <span className="mut">Trag die Hefte ein, die schon bei dir liegen. Sie kommen als Altbestand zuerst dran.</span>}
-        </div>
-      )}
-
-      {wide ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {groups.map(([sid, list]) => (
-            <button key={sid} type="button" className={`sr ${(sel?.kind === "series" || sel?.kind === "all") && sel.id === sid ? "on" : ""}`}
-              aria-current={(sel?.kind === "series" || sel?.kind === "all") && sel.id === sid ? "true" : undefined}
-              onClick={() => onSelect({ kind: "series", id: sid })}>
-              <Cover issue={list[0].issue} showNumber={false} />
-              <strong style={{ flex: 1, fontSize: 17 }}>{seriesTitle(list[0].series)}</strong>
-              <span className="d" style={{ fontSize: 14 }}>{list.length}</span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <section aria-label="Hefte nach Serie">
-          {groups.map(([sid, list]) => {
-            const open = expanded.has(sid);
-            const shown = open ? list : list.slice(0, 5);
-            return (
-              <div key={sid} className="grp">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <button type="button" className="grphead" onClick={() => onSelect({ kind: "all", id: sid })} aria-label={`Alle Hefte von ${seriesTitle(list[0].series)}`}>
-                    {seriesTitle(list[0].series)}
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+/** Print issues not bought yet, as a shopping note. Ticking one off marks it bought. */
+function Einkauf({ list, sel, onSelect }: { list: Item[]; sel: StapelSel; onSelect: (s: StapelSel) => void }) {
+  const { items, today } = useStore();
+  const { run, retry, busy, error } = useRun();
+  // How many issues of the same series wait behind one that is not bought.
+  const behind = (i: Item) => items.filter((x) => isOpen(x) && x.issue.series_id === i.issue.series_id && (x.issue.sort_number ?? 0) > (i.issue.sort_number ?? 0)).length;
+  return (
+    <>
+      <div className="note">
+        <span className="tape" aria-hidden="true" />
+        <h2>Einkaufszettel</h2>
+        <p className="sub">PRINT, NOCH NICHT GEKAUFT</p>
+        {list.length === 0 ? (
+          <p style={{ fontSize: 16, margin: "6px 0 10px" }}>Alles gekauft. Neue Print-Hefte deiner Serien landen hier, sobald sie erscheinen.</p>
+        ) : (
+          <div className="buylist">
+            {list.map((i) => {
+              const b = behind(i);
+              const out = i.issue.store_date && i.issue.store_date <= today;
+              return (
+                <div key={i.issue.id} className={`br ${sel?.kind === "issue" && sel.id === i.issue.id ? "on" : ""}`}>
+                  <button type="button" className="tick" disabled={busy} aria-label={`${issueTitle(i.issue, i.series)} gekauft`}
+                    onClick={() => run(() => actions.setBought(i.issue.id, today))} />
+                  <button type="button" className="t" onClick={() => onSelect({ kind: "issue", id: i.issue.id })}>
+                    <Cover issue={i.issue} readable={false} showNumber={false} publisherMark={false} />
+                    <span className="tt">
+                      <strong>{issueTitle(i.issue, i.series)}</strong>
+                      <span>{i.issue.store_date ? (out ? `SEIT ${shortDate(i.issue.store_date)} IM LADEN` : `ERSCHEINT ${shortDate(i.issue.store_date)}`) : "OHNE ERSCHEINUNGSDATUM"}</span>
+                    </span>
+                    {b > 0 && <span className="blk">DAHINTER {b}</span>}
                   </button>
-                  <span className="d" style={{ fontSize: 14 }}>{list.length} {reading ? "GELESEN" : "OFFEN"}</span>
                 </div>
-                <div className="row">
-                  {shown.map((i) => (
-                    <button key={i.issue.id} type="button" onClick={() => onSelect({ kind: "issue", id: i.issue.id })}
-                      aria-label={issueTitle(i.issue, i.series)} style={{ padding: 0, border: "none", background: "none", cursor: "pointer" }}>
-                      <Cover issue={i.issue} style={{ width: 52 }} />
-                    </button>
-                  ))}
-                  {!open && list.length > 5 && (
-                    <button type="button" className="more" aria-label={`Alle ${list.length} Hefte zeigen`}
-                      onClick={() => setExpanded(new Set(expanded).add(sid))}>+{list.length - 5}</button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {expected.length > 0 && (
-        <section aria-label="Erwartet" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 6 }}>
-          <h2 style={{ fontSize: 22 }}>Erwartet</h2>
-          {expected.slice(0, 12).map((i) => (
-            <button key={i.issue.id} type="button" onClick={() => onSelect({ kind: "issue", id: i.issue.id })}
-              style={{ display: "flex", gap: 12, alignItems: "center", border: "none", background: "none", padding: 0, textAlign: "left", cursor: "pointer" }}>
-              <Cover issue={i.issue} readable={false} showNumber={false} style={{ width: 40, flex: "none" }} />
-              <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-                <strong style={{ fontSize: 16 }}>{issueTitle(i.issue, i.series)}</strong>
-                <span className="mut" style={{ fontSize: 14 }}>{isSub(i.ui.format) ? FORMAT_LABEL[i.ui.format] : "Print · noch nicht gekauft"}</span>
-              </span>
-              {i.readableFrom ? <span className="stk">AB {shortDate(i.readableFrom)}</span> : i.issue.store_date ? <span className="d mut" style={{ fontSize: 13 }}>{shortDate(i.issue.store_date)}</span> : null}
-            </button>
-          ))}
-        </section>
-      )}
-
-      <button type="button" className="btn" style={{ alignSelf: "flex-start", marginTop: 8 }} onClick={() => onSelect({ kind: "import" })}>
-        Altbestand eintragen
-      </button>
-      </>}
-      </>}
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <ErrorNote error={error} onRetry={retry} busy={busy} />
+      {list.length > 0 && <p className="mut" style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.4 }}>Abhaken, wenn du es im Laden hast. Dann wird das Heft im Regal farbig und rutscht in die Reihenfolge.</p>}
+      <div className="addrow">
+        <span><strong>Hefte, die schon bei dir liegen?</strong> Trag sie als Altbestand ein, sie kommen zuerst dran.</span>
+        <button type="button" className={`btn small ${sel?.kind === "import" ? "solid" : ""}`} style={{ alignSelf: "flex-start" }} onClick={() => onSelect({ kind: "import" })}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Hefte eintragen
+        </button>
+      </div>
     </>
   );
 }

@@ -8,7 +8,7 @@ export type { Tab };
 
 export const TABS: { id: Tab; label: string }[] = [
   { id: "plan", label: "Plan" },
-  { id: "stapel", label: "Stapel" },
+  { id: "stapel", label: "Liste" },
   { id: "katalog", label: "Katalog" },
   { id: "serien", label: "Serien" },
 ];

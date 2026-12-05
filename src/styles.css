@@ -1217,19 +1217,17 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .sect .d { font-size: 13px; color: var(--muted); }
 .vt .seg { min-height: 40px; padding: 0 14px; font-family: var(--display); font-size: 18px; text-transform: uppercase; font-weight: 400; }
 
-/* Shelf rows: compartments stand side by side and share the row by how many issues they hold,
-   so every row fills. Each has a mid-grey back, black sides and plank, its name plate under it. */
+/* Shelf boards: two equal compartments, each with a mid-grey back, black sides and plank, its name plate under it.
+   Every issue stands in it, so the fill shows how many are left. */
 .shelves { display: flex; flex-direction: column; gap: 18px; --back: #5a5955; }
-.shelfrow { display: flex; flex-wrap: wrap; row-gap: 22px; padding-left: 5px; }
-.bay { flex: min(var(--n), 6) 1 calc(92px + var(--n) * 11px); min-width: 112px; display: flex; flex-direction: column; margin-left: -5px; }
-.bay.fit { flex: 0 0 auto; }
+.shelfrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 5px; }
+.bay { min-width: 0; display: flex; flex-direction: column; margin-left: -5px; }
 .shelves .comp {
-  display: flex; align-items: flex-end; gap: 3px; min-width: 0; min-height: 150px; padding: 20px 8px 0 10px;
+  display: flex; align-items: flex-end; gap: 2px; min-width: 0; min-height: 150px; padding: 20px 8px 0 10px;
   background: var(--back) linear-gradient(rgba(255, 255, 255, 0.06), transparent 50%); box-shadow: inset 0 8px 12px -8px rgba(0, 0, 0, 0.5);
   border: 5px solid var(--ink); border-top: none; border-bottom-width: 9px;
   overflow-x: clip; overflow-y: visible; overflow-clip-margin: 16px;
 }
-.bay.fit .comp { overflow: visible; padding-right: 10px; }
 .bay .rail { height: 3px; background: var(--grey); }
 .pub-dc .rail { background: var(--dc); }
 .pub-marvel .rail { background: var(--marvel); }
@@ -1257,7 +1255,8 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .shelves .sp .t { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--display); font-size: 11px; letter-spacing: 0.03em; color: var(--paper); text-transform: uppercase; white-space: nowrap; overflow: hidden; max-height: calc(var(--h, 112px) - 34px); position: relative; z-index: 1; }
 .shelves .sp .n { position: relative; z-index: 1; background: var(--ink); color: var(--paper); font-family: var(--display); font-size: 11px; line-height: 1.25; padding: 0 2px; min-width: 18px; text-align: center; }
 .shelves .sp .ev { position: absolute; z-index: 0; left: -1px; right: -1px; bottom: 24px; height: 8px; }
-.shelves .sp.sliver { width: 6px; padding: 0; }
+.shelves .sp.sliver { width: 6px; flex: 0 1 6px; min-width: 3px; padding: 0; }
+.shelves .sp.sliver + .sp.sliver { margin-left: -1px; }
 .shelves .sp.sliver .t, .shelves .sp.sliver .n, .shelves .sp.sliver .ev { display: none; }
 .shelves .sp.copy { background-color: var(--copy) !important; }
 .shelves .sp.copy::after { background-image: radial-gradient(var(--muted) 1px, transparent 1.5px); }
@@ -1285,8 +1284,6 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .pubsign .mark.marvel { height: 22px; padding: 0 5px; background: var(--marvel); font-size: 15px; letter-spacing: 0.02em; }
 
 /* Unfolded: the shelf wall fills the right pane. */
-.shelves.wall .bay { flex-basis: calc(126px + var(--n) * 15px); min-width: 150px; }
-.shelves.wall .bay.fit { flex-basis: auto; }
 .shelves.wall .comp { min-height: 214px; padding-top: 24px; }
 .shelves.wall .vorne { width: 120px; }
 .shelves.wall .sp:not(.sliver) { width: 26px; }

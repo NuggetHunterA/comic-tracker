@@ -334,9 +334,8 @@ export function ShelfPane({ wide, onSelect }: { wide: boolean; onSelect: (id: nu
 }
 
 const CHEV = <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>;
-/** Spines shown at full width; the rest stand as slivers. */
-const FULL = 2;
-const SLIVERS = 7;
+/** Every issue stands in the shelf: the first spines at full width with their number, the rest as slivers that narrow to fit. */
+const MAX_SPINES = 40;
 const spineHeight = (id: number, wide: boolean) => (wide ? 140 : 108) + ((id * 37) % 13);
 
 function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: boolean; max: number; onSelect: (id: number) => void; onAsk: (i: Item) => void }) {
@@ -352,7 +351,6 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
 
   const seriesCol = (c: Compartment): Col => ({
     key: c.key,
-    n: c.items.length,
     body: c.items.length === 0 ? (
       <span className="leer" aria-hidden="true">AUF DEM TISCH</span>
     ) : (
@@ -371,7 +369,6 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
 
   const eventCol = (e: EventCompartment): Col => ({
     key: `e${e.view.event.id}`,
-    n: e.items.length,
     body: e.items.length === 0 ? (
       <span className="leer" aria-hidden="true">AUF DEM TISCH</span>
     ) : (
@@ -391,7 +388,6 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
 
   const casesCol = (cases: Schuber[]): Col => ({
     key: "cases",
-    n: 0,
     body: <span className="cases">{cases.map((s) => <SchuberBox key={s.view.event.id} s={s} full={full} max={max} onAsk={onAsk} />)}</span>,
     label: <span className="lbl"><span className="nm">Nicht begonnen</span><span className="ct">{cases.length}</span></span>,
   });
@@ -421,24 +417,26 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
   );
 }
 
-/** n: issues in the compartment, which sets how wide it wants to be; 0 keeps it as wide as its content. */
-interface Col { key: string; n: number; body: ReactNode; label: ReactNode }
+interface Col { key: string; body: ReactNode; label: ReactNode }
 
-/**
- * One run of shelf compartments. Each takes room by how many issues it holds and
- * they stand side by side until a row is full, so rows fill instead of pairing up.
- */
+/** Shelf boards of two equal compartments each, every compartment with its plank and name plate. */
 function Row({ cls, cols }: { cls: string; cols: Col[] }) {
+  const rows: Col[][] = [];
+  for (let k = 0; k < cols.length; k += 2) rows.push(cols.slice(k, k + 2));
   return (
-    <div className={`shelfrow ${cls}`}>
-      {cols.map((c) => (
-        <div key={c.key} className={`bay ${c.n === 0 ? "fit" : ""}`} style={{ ["--n" as string]: Math.min(Math.max(c.n, 1), 6) }}>
-          <div className="comp">{c.body}</div>
-          <div className="rail" aria-hidden="true" />
-          <div className="lblcell">{c.label}</div>
+    <>
+      {rows.map((row) => (
+        <div key={row[0].key} className={`shelfrow ${cls}`}>
+          {row.map((c) => (
+            <div key={c.key} className="bay">
+              <div className="comp">{c.body}</div>
+              <div className="rail" aria-hidden="true" />
+              <div className="lblcell">{c.label}</div>
+            </div>
+          ))}
         </div>
       ))}
-    </div>
+    </>
   );
 }
 
@@ -476,13 +474,15 @@ function Face({ item, state, full, tap, long }: { item: Item; state: FrontState;
 
 function Spines({ items, wide }: { items: Item[]; wide: boolean }) {
   const { eventOf } = useStore();
-  const shown = items.slice(0, FULL + SLIVERS);
+  const shown = items.slice(0, MAX_SPINES);
+  // Folded, a compartment has room for two named spines only when nothing else follows them.
+  const full = wide || items.length <= 2 ? 2 : 1;
   return (
     <>
       {shown.map((i, k) => {
         const m = eventOf.get(i.issue.id);
         return (
-          <span key={i.issue.id} aria-hidden="true" className={`sp ${k >= FULL ? "sliver" : ""} ${i.readable ? "" : "copy"}`}
+          <span key={i.issue.id} aria-hidden="true" className={`sp ${k >= full ? "sliver" : ""} ${i.readable ? "" : "copy"}`}
             style={{ ["--h" as string]: `${spineHeight(i.issue.id, wide)}px`, backgroundColor: seriesColor(i.issue.series_id) }}>
             {m && <span className="ev" style={{ background: eventHex(m.event.color) }} />}
             <span className="t">{i.series?.name ?? ""}</span>

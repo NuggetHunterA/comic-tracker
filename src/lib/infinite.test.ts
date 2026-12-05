@@ -35,6 +35,13 @@ describe("pickBook", () => {
   it("accepts a volume year that differs from Metron's", () => {
     expect(pickBook(seriesPage, "Batman", 2012, "52")).toContain("/batman-2011-52/");
   });
+  it("finds a special that Infinite lists without a year", () => {
+    const sitemap = `<url><loc>https://www.dcuniverseinfinite.com/comics/book/dc-rebirth-holiday-special-1/5707f205-a32e-4467-8d25-aaac38092c7f</loc></url>
+<url><loc>https://www.dcuniverseinfinite.com/comics/book/dcu-holiday-special-2010-1/8feb2ed4-855a-465c-a021-c7542008060d</loc></url>`;
+    expect(pickBook(sitemap, "DC Rebirth Holiday Special", 2017, "1")).toContain("/dc-rebirth-holiday-special-1/");
+    expect(pickBook(sitemap, "DCU Holiday Special 2010", 2011, "1")).toContain("/dcu-holiday-special-2010-1/");
+    expect(pickBook(sitemap, "DC Rebirth Holiday Special", 2017, "2")).toBeNull();
+  });
 });
 
 describe("findOnSeriesPages", () => {

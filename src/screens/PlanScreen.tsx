@@ -113,7 +113,7 @@ export function PlanScreen({ wide, selected, onSelect }: { wide: boolean; select
     const box = free >= THIN_MIN_FREE ? boxEnvelopes(archive, today, blind?.id) : [];
     const season = seasonEnvelope(archive, today);
     const rest = model.onTable.map((id) => restOf(archive, id)).find(Boolean) ?? null;
-    return { readToday, favs, streak, sealed, blind, box, free, season, rest };
+    return { readToday, readIssues: readTonight.map((i) => i.issue), favs, streak, sealed, blind, box, free, season, rest };
   }, [data, items, today, events, model]);
 
   const wall = useRef<HTMLElement>(null);
@@ -121,7 +121,7 @@ export function PlanScreen({ wide, selected, onSelect }: { wide: boolean; select
 
   if (!extra) return null;
   const { tableItems, max, next, unlocks, shelf } = model;
-  const { readToday, favs, streak, sealed, blind, box, free, season, rest } = extra;
+  const { readToday, readIssues, favs, streak, sealed, blind, box, free, season, rest } = extra;
   const n = tableItems.length;
 
   // The cover tears off right away; the table closes up once the halves are falling clear.
@@ -160,7 +160,7 @@ export function PlanScreen({ wide, selected, onSelect }: { wide: boolean; select
     );
   } else if (n === 0 && readToday > 0) {
     main = (
-      <Feierabend today={today} count={readToday} favs={favs} streak={streak}
+      <Feierabend today={today} count={readToday} favs={favs} streak={streak} read={readIssues}
         next={first ? { label: issueTitle(first.issue, first.series), onClick: () => pull([first.issue.id], max) } : null} />
     );
   } else if (n === 0 && blind) {
@@ -185,6 +185,7 @@ export function PlanScreen({ wide, selected, onSelect }: { wide: boolean; select
                 style={{ padding: 0, border: "none", background: "none", cursor: "pointer" }}>
                 <Cover issue={issue} tape big style={selected === issue.id ? { outline: "3px solid var(--pink)", outlineOffset: 3 } : undefined} />
               </button>
+              <span className="cap">{issueTitle(issue, series)}</span>
               <button type="button" className="btn" disabled={busy} aria-label={`${issueTitle(issue, series)} als gelesen markieren`}
                 onClick={(e) => markRead(issue.id, e.currentTarget.parentElement)}>Gelesen</button>
             </div>
@@ -340,7 +341,6 @@ const spineHeight = (id: number, wide: boolean) => (wide ? 140 : 108) + ((id * 3
 
 function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: boolean; max: number; onSelect: (id: number) => void; onAsk: (i: Item) => void }) {
   const { shelf } = usePlanModel();
-  const per = 2;
   const front = (state: FrontState | null, i: Item) => ({
     tap: () => {
       if (state === "pull" && !full) pull([i.issue.id], max);
@@ -352,7 +352,7 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
 
   const seriesCol = (c: Compartment): Col => ({
     key: c.key,
-    grow: c.items.length > 0,
+    n: c.items.length,
     body: c.items.length === 0 ? (
       <span className="leer" aria-hidden="true">AUF DEM TISCH</span>
     ) : (
@@ -371,7 +371,7 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
 
   const eventCol = (e: EventCompartment): Col => ({
     key: `e${e.view.event.id}`,
-    grow: true,
+    n: e.items.length,
     body: e.items.length === 0 ? (
       <span className="leer" aria-hidden="true">AUF DEM TISCH</span>
     ) : (
@@ -391,8 +391,8 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
 
   const casesCol = (cases: Schuber[]): Col => ({
     key: "cases",
-    grow: false,
-    body: <span className="cases">{cases.map((s) => <SchuberBox key={s.view.event.id} s={s} wide={wide} full={full} max={max} onAsk={onAsk} />)}</span>,
+    n: 0,
+    body: <span className="cases">{cases.map((s) => <SchuberBox key={s.view.event.id} s={s} full={full} max={max} onAsk={onAsk} />)}</span>,
     label: <span className="lbl"><span className="nm">Nicht begonnen</span><span className="ct">{cases.length}</span></span>,
   });
 
@@ -408,40 +408,36 @@ function Regal({ wide, full, max, onSelect, onAsk }: { wide: boolean; full: bool
               {[shelf.running.length ? `${shelf.running.length} LÄUFT` : "", shelf.cases.length ? `${shelf.cases.length} IM SCHUBER` : ""].filter(Boolean).join(" · ")}
             </span>
           </div>
-          {chunk(evCols, per).map((row, k) => <Board key={`ev${k}`} cls="evboard" cols={row} />)}
+          <Row cls="evboard" cols={evCols} />
         </>
       )}
       {shelf.sections.map((s) => (
         <Fragment key={s.verlag}>
           <PubSign verlag={s.verlag} open={s.open} />
-          {chunk(s.comps.map(seriesCol), per).map((row, k) => <Board key={`${s.verlag}${k}`} cls={`pub-${s.verlag}`} cols={row} />)}
+          <Row cls={`pub-${s.verlag}`} cols={s.comps.map(seriesCol)} />
         </Fragment>
       ))}
     </div>
   );
 }
 
-interface Col { key: string; grow: boolean; body: ReactNode; label: ReactNode }
+/** n: issues in the compartment, which sets how wide it wants to be; 0 keeps it as wide as its content. */
+interface Col { key: string; n: number; body: ReactNode; label: ReactNode }
 
-function chunk<T>(xs: T[], n: number): T[][] {
-  const out: T[][] = [];
-  for (let k = 0; k < xs.length; k += n) out.push(xs.slice(k, k + n));
-  return out;
-}
-
-/** One shelf board: compartments split by dividers, the plank, the name plates under it. */
-function Board({ cls, cols }: { cls: string; cols: Col[] }) {
-  const template = cols.map((c) => (c.grow ? "minmax(0, 1fr)" : "auto")).join(" 6px ");
+/**
+ * One run of shelf compartments. Each takes room by how many issues it holds and
+ * they stand side by side until a row is full, so rows fill instead of pairing up.
+ */
+function Row({ cls, cols }: { cls: string; cols: Col[] }) {
   return (
-    <div className={`board ${cls}`} style={{ gridTemplateColumns: template }}>
-      {cols.map((c, k) => (
-        <Fragment key={c.key}>
-          {k > 0 && <span className="divider" aria-hidden="true" style={{ gridColumn: 2 * k, gridRow: 1 }} />}
-          <div className={`comp ${c.grow ? "" : "narrow"}`} style={{ gridColumn: 2 * k + 1, gridRow: 1 }}>{c.body}</div>
-          <div className="lblcell" style={{ gridColumn: 2 * k + 1, gridRow: 3 }}>{c.label}</div>
-        </Fragment>
+    <div className={`shelfrow ${cls}`}>
+      {cols.map((c) => (
+        <div key={c.key} className={`bay ${c.n === 0 ? "fit" : ""}`} style={{ ["--n" as string]: Math.min(Math.max(c.n, 1), 6) }}>
+          <div className="comp">{c.body}</div>
+          <div className="rail" aria-hidden="true" />
+          <div className="lblcell">{c.label}</div>
+        </div>
       ))}
-      <div className="plank" aria-hidden="true" style={{ gridColumn: "1 / -1", gridRow: 2 }} />
     </div>
   );
 }
@@ -499,7 +495,7 @@ function Spines({ items, wide }: { items: Item[]; wide: boolean }) {
 }
 
 /** An event not started yet: tap puts part 1 on the table, a long press opens the event. */
-function SchuberBox({ s, wide, full, max, onAsk }: { s: Schuber; wide: boolean; full: boolean; max: number; onAsk: (i: Item) => void }) {
+function SchuberBox({ s, full, max, onAsk }: { s: Schuber; full: boolean; max: number; onAsk: (i: Item) => void }) {
   const { event } = s.view;
   const open = () => navigate({ tab: "serien", sub: "events", sel: { kind: "event", id: event.id } });
   const tap = () => {
@@ -510,7 +506,7 @@ function SchuberBox({ s, wide, full, max, onAsk }: { s: Schuber; wide: boolean; 
   const label = s.front === "pull" && !full ? `${event.name} anfangen, ${s.open} Hefte` : `${event.name}, ${s.open} Hefte`;
   return (
     <button type="button" className="schuber" data-face={s.first?.issue.id} aria-label={label} {...pressable(tap, open)}
-      style={{ ["--c" as string]: eventHex(event.color), ["--h" as string]: `${wide ? 150 : 112}px` }}>
+      style={{ ["--c" as string]: eventHex(event.color), ["--cover" as string]: s.first?.issue.cover_url ? `url("${s.first.issue.cover_url}")` : "none" }}>
       <span className="sn">{event.name}</span>
       <span className="sc">{s.open} HEFTE</span>
       {s.front === "wait" && s.first && <span className="unl">{s.first.readableFrom ? `AB ${shortDate(s.first.readableFrom)}` : "OHNE DATUM"}</span>}

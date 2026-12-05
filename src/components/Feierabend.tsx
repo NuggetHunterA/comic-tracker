@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
+import type { Issue } from "../lib/types";
+import { Cover } from "./Cover";
 import { fromIso } from "../lib/dates";
 import { buzz, finaleDone, jolt, markStampPlayed, readJustNow, receipt, reducedMotion, stampPlayed, wait } from "../lib/moments";
 
@@ -29,6 +31,8 @@ interface Props {
   count: number;
   favs: number;
   streak: number;
+  /** Tonight's issues: they lie on the wall under the stamp. */
+  read: Issue[];
   next: { label: string; onClick: () => void } | null;
 }
 
@@ -37,7 +41,7 @@ interface Props {
  * evening's tally typed under it. The press plays once, right after the last
  * "Gelesen"; afterwards the stamp just stands there until midnight.
  */
-export function Feierabend({ today, count, favs, streak, next }: Props) {
+export function Feierabend({ today, count, favs, streak, read, next }: Props) {
   const stamp = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const text = receipt(count, favs, streak);
@@ -90,6 +94,11 @@ export function Feierabend({ today, count, favs, streak, next }: Props) {
 
   return (
     <div className="feierabend">
+      {read.length > 0 && (
+        <div className="fa-pile" aria-hidden="true">
+          {read.slice(-3).map((issue) => <Cover key={issue.id} issue={issue} showNumber={false} publisherMark={false} eventMark={false} />)}
+        </div>
+      )}
       <div className="fa-wrap">
         <div className="fa-stamp" ref={stamp} role="img" aria-label={`Feierabend, ${stampDate(today)}`}>
           <span className="w">Feierabend</span>

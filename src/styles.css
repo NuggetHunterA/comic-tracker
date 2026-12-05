@@ -309,7 +309,7 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-weight: 700;
 .tonight { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; padding-top: 8px; }
 .tonight > * { display: flex; flex-direction: column; gap: 10px; }
 .tonight > :nth-child(3n + 1) .cv { transform: rotate(-2deg); }
-.tonight > :nth-child(3n + 2) .cv { transform: rotate(1.5deg); margin-top: 6px; }
+.tonight > :nth-child(3n + 2) .cv { transform: rotate(1.5deg); }
 .tonight > :nth-child(3n + 3) .cv { transform: rotate(-1deg); }
 .tonight .tape { transform: rotate(4deg); }
 .tonight > :nth-child(2) .tape { transform: rotate(-5deg); }
@@ -1035,7 +1035,15 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 
 /* Feierabend: the stamp on the empty wall, the evening's tally under it. */
 .feierabend { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 0 8px; }
-.fa-wrap { position: relative; display: flex; justify-content: center; }
+.fa-wrap { position: relative; z-index: 2; display: flex; justify-content: center; }
+/* Tonight's issues lie on the wall; the stamp comes down over their lower half. */
+.fa-pile { display: flex; justify-content: center; padding: 4px 18px 0; margin-bottom: -110px; }
+.fa-pile .cv { width: 108px; flex: none; margin: 0 -16px; box-shadow: 0 10px 18px -8px rgba(17, 17, 17, 0.55); }
+.fa-pile .cv:nth-child(3n + 1) { transform: rotate(-7deg); }
+.fa-pile .cv:nth-child(3n + 2) { transform: rotate(5deg); margin-top: 8px; }
+.fa-pile .cv:nth-child(3n + 3) { transform: rotate(-2deg); margin-top: 2px; }
+.fa-pile .cv:only-child { transform: rotate(-4deg); }
+.fa-pile:has(.cv) + .fa-wrap .fa-stamp { background: rgba(246, 245, 240, 0.94); }
 .fa-stamp {
   position: relative; transform: rotate(-6deg); padding: 10px 16px 8px; border: 5px solid var(--ink); color: var(--ink);
   display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -1191,6 +1199,9 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .btn.small { min-height: 40px; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 
 /* The table: up to an evening's worth of covers, free places as dashed slots. */
+.lesetisch .cap { font-weight: 700; font-size: 13px; line-height: 1.15; margin-top: -2px; overflow-wrap: anywhere; }
+.lesetisch { align-items: stretch; }
+.lesetisch > * > .btn:last-child { margin-top: auto; }
 .lesetisch .put { position: absolute; top: -10px; left: -8px; z-index: 4; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; color: var(--ink); }
 .lesetisch .put:hover { background: var(--ink); color: var(--paper); }
 .lesetisch .slot { aspect-ratio: 2 / 3; border: 2px dashed var(--grey); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 8px; text-align: center; color: var(--muted); }
@@ -1206,32 +1217,38 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .sect .d { font-size: 13px; color: var(--muted); }
 .vt .seg { min-height: 40px; padding: 0 14px; font-family: var(--display); font-size: 18px; text-transform: uppercase; font-weight: 400; }
 
-/* Shelf boards: compartments split by dividers, the plank, name plates under it. */
-.shelves { display: flex; flex-direction: column; gap: 18px; }
-.shelves .board { display: grid; grid-template-rows: auto 9px auto; align-items: end; }
-.shelves .comp { display: flex; align-items: flex-end; gap: 2px; padding: 0 10px 0 8px; min-width: 0; min-height: 112px; overflow-x: clip; overflow-y: visible; overflow-clip-margin: 14px; padding-top: 18px; }
-.shelves .comp:first-child { padding-left: 2px; }
-.shelves .comp.narrow { padding-right: 8px; }
-.shelves .divider { align-self: stretch; width: 6px; background: var(--ink); margin-top: 8px; }
-.shelves .plank { height: 9px; background: var(--ink); margin: 0 -4px; box-shadow: 0 3px 0 -1px var(--muted); }
-.shelves .board.pub-dc .plank { box-shadow: 0 3px 0 -1px var(--dc); }
-.shelves .board.pub-marvel .plank { box-shadow: 0 3px 0 -1px var(--marvel); }
-.shelves .board.evboard .plank { box-shadow: 0 3px 0 -1px #c9a300; }
-.shelves .lblcell { min-width: 0; padding: 6px 4px 0 0; align-self: start; }
-.shelves .lbl { display: flex; align-items: center; gap: 4px; padding: 2px 6px; background: var(--paper-hi); border: 1.5px solid var(--ink); font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--ink); text-transform: uppercase; min-width: 0; }
+/* Shelf rows: compartments stand side by side and share the row by how many issues they hold,
+   so every row fills. Each has a mid-grey back, black sides and plank, its name plate under it. */
+.shelves { display: flex; flex-direction: column; gap: 18px; --back: #5a5955; }
+.shelfrow { display: flex; flex-wrap: wrap; row-gap: 22px; padding-left: 5px; }
+.bay { flex: min(var(--n), 6) 1 calc(92px + var(--n) * 11px); min-width: 112px; display: flex; flex-direction: column; margin-left: -5px; }
+.bay.fit { flex: 0 0 auto; }
+.shelves .comp {
+  display: flex; align-items: flex-end; gap: 3px; min-width: 0; min-height: 150px; padding: 20px 8px 0 10px;
+  background: var(--back) linear-gradient(rgba(255, 255, 255, 0.06), transparent 50%); box-shadow: inset 0 8px 12px -8px rgba(0, 0, 0, 0.5);
+  border: 5px solid var(--ink); border-top: none; border-bottom-width: 9px;
+  overflow-x: clip; overflow-y: visible; overflow-clip-margin: 16px;
+}
+.bay.fit .comp { overflow: visible; padding-right: 10px; }
+.bay .rail { height: 3px; background: var(--grey); }
+.pub-dc .rail { background: var(--dc); }
+.pub-marvel .rail { background: var(--marvel); }
+.evboard .rail { background: #c9a300; }
+.shelves .lblcell { min-width: 0; padding: 6px 6px 0 4px; }
+.shelves .lbl { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; padding: 2px 6px; background: var(--paper-hi); border: 1.5px solid var(--ink); font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--ink); text-transform: uppercase; min-width: 0; }
 .shelves .lbl .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.shelves .lbl .ct { margin-left: auto; flex: none; padding-left: 4px; }
+.shelves .lbl .ct { flex: none; padding-left: 2px; }
 .shelves .lbl svg { flex: none; margin-left: 2px; }
 .shelves .lbl.link { text-decoration: none; cursor: pointer; }
 .shelves .lbl.link:hover { background: var(--ink); color: var(--paper); }
 .shelves .lbl.evl.link:hover { background: var(--ink) !important; }
 
 /* The next issue stands face out at the front of its compartment. */
-.vorne { position: relative; flex: none; width: 60px; margin-right: 6px; padding: 0; border: none; background: none; transform: rotate(-3deg); transform-origin: bottom left; z-index: 1; cursor: pointer; -webkit-touch-callout: none; user-select: none; color: inherit; }
-.vorne .cv { width: 100%; box-shadow: 2px 3px 6px -2px rgba(17, 17, 17, 0.35); }
+.vorne { position: relative; flex: none; width: 84px; margin-right: 8px; padding: 0; border: none; background: none; transform: rotate(-2deg); transform-origin: bottom left; z-index: 1; cursor: pointer; -webkit-touch-callout: none; user-select: none; color: inherit; }
+.vorne .cv { width: 100%; box-shadow: 3px 10px 14px -6px rgba(0, 0, 0, 0.6); }
 .vorne.pull { transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); }
-.vorne.pull:hover { transform: rotate(-3deg) translateY(-6px); }
-.vorne.pull::before { content: ""; position: absolute; z-index: 4; right: -12px; top: 12px; width: 14px; height: 14px; background: var(--pink); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.vorne.pull:hover { transform: rotate(-2deg) translateY(-6px); }
+.vorne.pull::before { content: ""; position: absolute; z-index: 4; right: -13px; top: 14px; width: 14px; height: 14px; background: var(--pink); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .vorne .unl, .schuber .unl { position: absolute; z-index: 4; top: -10px; left: 50%; transform: translateX(-50%) rotate(-4deg); background: var(--pink); font-family: var(--mono); font-weight: 700; font-size: 10px; padding: 0 3px; white-space: nowrap; color: var(--ink); }
 .vorne .unl.buy, .schuber .unl.buy { background: var(--paper-hi); border: 1.5px solid var(--ink); }
 
@@ -1245,16 +1262,18 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .shelves .sp.copy { background-color: var(--copy) !important; }
 .shelves .sp.copy::after { background-image: radial-gradient(var(--muted) 1px, transparent 1.5px); }
 .shelves .sp.copy .t { color: var(--ink); }
-.shelves .sp.gone { background: none; border: 1.5px dashed var(--grey); }
+.shelves .sp.gone { background: none; border: 1.5px dashed rgba(233, 232, 226, 0.3); }
 .shelves .sp.gone::after { content: none; }
-.shelves .leer { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--mono); font-weight: 700; font-size: 10px; color: var(--muted); border: 1.5px dashed var(--grey); padding: 8px 3px; height: 96px; text-align: center; }
+.shelves .leer { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--mono); font-weight: 700; font-size: 10px; color: var(--copy); border: 1.5px dashed rgba(233, 232, 226, 0.35); padding: 8px 3px; height: 96px; text-align: center; }
 
 /* Events not started yet stand closed in a slipcase. */
 .shelves .cases { display: flex; align-items: flex-end; gap: 6px; }
-.schuber { position: relative; width: 52px; height: var(--h); flex: none; border: 1.5px solid var(--ink); background: var(--c); padding: 6px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: var(--ink); box-shadow: inset -6px 0 0 rgba(17, 17, 17, 0.18), inset 0 0 0 3px rgba(255, 255, 255, 0.35); transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); -webkit-touch-callout: none; user-select: none; }
+.schuber { position: relative; width: 92px; height: 158px; flex: none; border: 1.5px solid var(--ink); background: var(--c); padding: 6px 6px 5px; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; color: var(--ink); box-shadow: inset -6px 0 0 rgba(17, 17, 17, 0.18), inset 0 0 0 3px rgba(255, 255, 255, 0.35); transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); -webkit-touch-callout: none; user-select: none; }
 .schuber:hover { transform: translateY(-4px); }
-.schuber .sn { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--display); font-size: 14px; line-height: 1.05; text-align: center; text-transform: uppercase; overflow: hidden; max-height: calc(var(--h) - 34px); }
-.schuber .sc { font-family: var(--mono); font-weight: 700; font-size: 9px; background: var(--ink); color: var(--paper); padding: 0 2px; }
+/* A die-cut window shows the cover of part 1. */
+.schuber::before { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; bottom: 44px; background: var(--cover) center top / cover, #3a3a3a; border: 1.5px solid var(--ink); }
+.schuber .sn { position: relative; align-self: stretch; padding: 0 2px; font-family: var(--display); font-size: 13px; line-height: 1; text-align: left; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.schuber .sc { position: relative; margin-left: 2px; font-family: var(--mono); font-weight: 700; font-size: 9px; background: var(--ink); color: var(--paper); padding: 0 2px; }
 
 /* Section signs: Events, DC, Marvel. */
 .pubsign { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 12px; border-top: 3px solid var(--ink); }
@@ -1266,14 +1285,15 @@ button.mrow:hover > span { text-decoration: underline; text-decoration-color: va
 .pubsign .mark.marvel { height: 22px; padding: 0 5px; background: var(--marvel); font-size: 15px; letter-spacing: 0.02em; }
 
 /* Unfolded: the shelf wall fills the right pane. */
-.shelves.wall .comp { min-height: 176px; padding: 0 8px 0 6px; padding-top: 22px; }
-.shelves.wall .comp:first-child { padding-left: 2px; }
-.shelves.wall .vorne { width: 84px; }
+.shelves.wall .bay { flex-basis: calc(126px + var(--n) * 15px); min-width: 150px; }
+.shelves.wall .bay.fit { flex-basis: auto; }
+.shelves.wall .comp { min-height: 214px; padding-top: 24px; }
+.shelves.wall .vorne { width: 120px; }
 .shelves.wall .sp:not(.sliver) { width: 26px; }
 .shelves.wall .sp .t, .shelves.wall .sp .n { font-size: 14px; }
 .shelves.wall .lbl { font-size: 12px; }
-.shelves.wall .schuber { width: 60px; }
-.shelves.wall .schuber .sn { font-size: 17px; }
+.shelves.wall .schuber { width: 116px; height: 196px; }
+.shelves.wall .schuber .sn { font-size: 15px; }
 .shelves.wall .leer { height: 140px; }
 
 /* Gekauft? asked at the bottom, over the shelf. */

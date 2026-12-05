@@ -33,6 +33,10 @@ test("last issue of tonight and of an event: seal, then Feierabend stamp", async
   await expect(page.getByRole("img", { name: "Absolute K.O.: 3 von 3 gelesen" })).toBeVisible();
   await expect(page.getByRole("img", { name: /^Feierabend, / })).toBeVisible();
   await expect(page.getByText("1 HEFT · 3. ABEND IN FOLGE")).toBeVisible();
+  if (process.env.SHOTS) {
+    await page.waitForTimeout(1600);
+    await page.screenshot({ path: `${process.env.SHOTS}/feierabend-${test.info().project.name}.png` });
+  }
 
   // The finished event moves to "Abgeschlossen" in Meine Serien.
   await page.goto("/#serien/events");

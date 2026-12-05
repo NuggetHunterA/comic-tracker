@@ -77,7 +77,11 @@ export function pickBook(html: string, name: string, yearBegan: number | null, n
   if (hit) return hit.url;
   // Same series name and number, but Infinite dates the volume differently (e.g. a year off).
   const loose = new RegExp(`^${slugify(name)}-\\d{4}-${slugify(number)}$`);
-  return books.find((b) => loose.test(b.slug))?.url ?? null;
+  const dated = books.find((b) => loose.test(b.slug));
+  if (dated) return dated.url;
+  // One-shots and specials often go without a year: "dc-rebirth-holiday-special-1".
+  const bare = slugify(`${name} ${number}`);
+  return books.find((b) => b.slug === bare)?.url ?? null;
 }
 
 /** Finds the series page among series links, e.g. "batman-2011-2016" or "batmanshadow-2017-". */

@@ -525,8 +525,11 @@ async function anniversaryDraft(ctx: ArchiveCtx, today: string): Promise<Draft |
   return null;
 }
 
-/** In October and December: one holiday special from DC's archive. */
-async function seasonDraft(ctx: ArchiveCtx, today: string): Promise<Draft | null> {
+/**
+ * In October and December: one holiday special from DC's archive. A few candidates per run,
+ * because many specials are not on Infinite; the first one found there goes in the box.
+ */
+async function seasonDrafts(ctx: ArchiveCtx, today: string): Promise<Draft[]> {
   const md = today.slice(5);
   const year = today.slice(0, 4);
   for (const season of ["hw", "xm"] as const) {
@@ -539,21 +542,25 @@ async function seasonDraft(ctx: ArchiveCtx, today: string): Promise<Draft | null
     await setState(key, new Date().toISOString());
     // Specials once missed on Infinite may be found now: only shown or decided ones stay out.
     const seasonal = new Set(ctx.suggestions.filter((x) => x.kind === "season" && x.status !== "unavailable").map((x) => x.series_id));
+    const out: Draft[] = [];
     for (const term of SEASON_TERMS[season]) {
       const res = await metron("series/", { name: term, publisher_name: PUBLISHERS.DC });
       const cands = shuffle((res.results ?? []).filter((r: any) => !seasonal.has(r.id) && !ctx.ownedSeries.has(r.id)));
       for (const cand of cands.slice(0, 2)) {
+        if (out.length >= SEASON_TRIES) return out;
         const items = (await metronAll("issue/", { series_id: cand.id })).sort(byIssueNumber);
         if (!items.length) continue;
-        return {
+        out.push({
           kind: "season", season, items: [items[0]], publisher: PUBLISHERS.DC, title: null, year: coverYear(items[0]), writer: null,
           reason: season === "hw" ? "Ein Special für Halloween" : "Ein Special für Weihnachten", validFrom,
-        };
+        });
       }
     }
+    return out;
   }
-  return null;
+  return [];
 }
+const SEASON_TRIES = 4;
 
 async function fillArchive(log: string[]) {
   const today = berlinDay();
@@ -563,8 +570,9 @@ async function fillArchive(log: string[]) {
   const ctx = await archiveContext();
   let added = 0;
 
-  const season = await seasonDraft(ctx, today);
-  if (season && await keep(ctx, season)) added++;
+  for (const season of await seasonDrafts(ctx, today)) {
+    if (await keep(ctx, season)) { added++; break; }
+  }
   const anniversary = await anniversaryDraft(ctx, today);
   if (anniversary && await keep(ctx, anniversary)) added++;
 

@@ -6,6 +6,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { CLASSICS, SEASONS, SEASON_TERMS, type Classic } from "../_shared/classics.ts";
 import { creditsDue } from "../_shared/writer.ts";
+import { isCollectedType } from "../_shared/collections.ts";
 
 const METRON = "https://metron.cloud/api";
 const MIN_GAP_MS = 3200; // Metron allows 20 requests per minute.
@@ -98,6 +99,36 @@ async function upsertListIssues(items: any[], publisher: string | null) {
   }
 }
 
+/**
+ * The series in this list that are collected editions (trade paperbacks, hardcovers, omnibuses …).
+ * Metron's issue lists do not carry the series type, so each series is asked once and its type kept.
+ */
+async function collectedSeries(items: any[]): Promise<Set<number>> {
+  const ids = [...new Set(items.map((it) => it.series?.id).filter((id): id is number => typeof id === "number"))];
+  const known = new Map<number, string>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await db.from("series").select("id, series_type").in("id", ids.slice(i, i + 150)).not("series_type", "is", null);
+    if (error) throw error;
+    for (const r of data ?? []) known.set(r.id, r.series_type);
+  }
+  const out = new Set<number>();
+  for (const id of ids) {
+    let type = known.get(id);
+    if (type === undefined) {
+      const s = await metron(`series/${id}/`);
+      // "" marks a series Metron gave no type: asked, and kept as issues.
+      type = s.series_type?.name ?? "";
+      const { error } = await db.from("series").upsert({
+        id: s.id, name: s.name, year_began: s.year_began, volume: s.volume, publisher: s.publisher?.name ?? null,
+        status: s.status ?? null, series_type: type, updated_at: new Date().toISOString(),
+      }, { onConflict: "id" });
+      if (error) throw error;
+    }
+    if (isCollectedType(type)) out.add(id);
+  }
+  return out;
+}
+
 async function getState(key: string): Promise<string | null> {
   const { data, error } = await db.from("sync_state").select("value").eq("key", key).maybeSingle();
   if (error) throw new Error(`sync_state: ${error.message}`);
@@ -131,9 +162,12 @@ async function syncCatalog(log: string[]) {
         store_date_range_after: m.from,
         store_date_range_before: m.to,
       });
-      await upsertListIssues(items, name);
+      // Trades and other books share the comic's name: only the series type keeps them out.
+      const collected = await collectedSeries(items);
+      const issues = items.filter((it) => !collected.has(it.series?.id));
+      await upsertListIssues(issues, name);
       await setState(key, new Date().toISOString());
-      log.push(`${key}: ${items.length}`);
+      log.push(`${key}: ${issues.length}${issues.length < items.length ? ` (${items.length - issues.length} books left out)` : ""}`);
     }
   }
 }
@@ -147,6 +181,7 @@ async function syncSeries(seriesId: number) {
     volume: s.volume,
     publisher: s.publisher?.name ?? null,
     status: s.status ?? null,
+    series_type: s.series_type?.name ?? "",
     updated_at: new Date().toISOString(),
   });
   const items = await metronAll("issue/", { series_id: seriesId });
@@ -512,8 +547,11 @@ async function anniversaryDraft(ctx: ArchiveCtx, today: string): Promise<Draft |
     for (const [publisher, set] of names) {
       const back = (iso: string) => `${Number(iso.slice(0, 4)) - years}${iso.slice(4)}`;
       const page = await metron("issue/", { publisher_name: publisher, store_date_range_after: back(monday), store_date_range_before: back(shiftDays(monday, 6)) });
-      const hits = (page.results ?? []).filter((x: any) =>
+      const named = (page.results ?? []).filter((x: any) =>
         x.series && set.has(String(x.series.name).trim().toLowerCase()) && !ctx.ownedIssues.has(x.id) && !isAnnual(x.series.name, x.number));
+      // A trade of the same name is no anniversary issue.
+      const books = named.length ? await collectedSeries(named) : new Set<number>();
+      const hits = named.filter((x: any) => !books.has(x.series.id));
       if (!hits.length) continue;
       const pick = shuffle(hits)[0];
       return {

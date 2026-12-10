@@ -47,6 +47,8 @@ export function KatalogList({ month, setMonth, selected, onSelect }: {
       .gte("store_date", month)
       .lte("store_date", end)
       .in("series.publisher", PUBLISHERS[verlag])
+      // Trades, hardcovers and omnibuses share the comic's name; the catalog lists issues only.
+      .not("series.collected", "is", true)
       .order("store_date")
       .limit(1000)
       .then(({ data: d, error: e }) => {
